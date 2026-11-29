@@ -1,0 +1,255 @@
+# poe-dialog-trans
+
+A Windows companion for Path of Exile 2. It watches the screen, and only when
+an NPC lore dialog is open it shows a small window beside the original dialog
+with the same text in the configured language. The window is styled like the
+game's own dialog boxes. The translation quality is the point of the project;
+everything else serves it.
+
+Current version: **0.1** (in development). It translates from English into
+any other language the game ships.
+
+## Status
+
+Phase 01 in progress.
+
+- **01a — done:** captures the screen, finds an open lore dialog and reads
+  its text. The user confirmed recognition works in the running game.
+- **01b — done:** `tools/dialogue/build.mjs` builds the English/German
+  dialogue table; the app matches recognised text against it. The exact
+  match is verified; the fuzzy path has never been exercised, because OCR
+  has been error-free on every sample so far.
+- **01c — done:** the overlay window beside the dialog. The user has seen it
+  working in the game.
+- **01d — done:** `config.yaml`, tray icon with a settings dialog, the
+  out-of-date hint for the dialogue table, and the overlay keeping earlier
+  pages and staying open until a click elsewhere. The user confirmed these
+  work in the game.
+- **01e — done:** all nine target languages, the single exe, the log
+  window in place of the console, and autostart after login. Not seen by
+  anyone yet: the log window, the autostart entry actually being written,
+  and non-Latin scripts in the overlay.
+- The user considers 0.1 complete. The release commit (renaming
+  `## Unreleased`) has not been made.
+- scraibe is installed in `.claude/` (ignored by git), from the public
+  `scuq/ai-skills` repository. `README.md`, `CHANGELOG.md` and all code
+  comments had their first scraibe pass. Open questions from that pass: the
+  tuned constants in the detector, the reader, the matcher and the overlay
+  have no recorded source; they were set by trial on one sample screenshot.
+- The project was renamed from `poe-lore-trans` to `poe-dialog-trans` before
+  any release. The project folder on disk may still carry the old name; that
+  is the user's to rename. There is no migration code for the old settings
+  folder, because nothing was released under the old name.
+- License: MIT, in `LICENSE`.
+- **No console window.** The app is windowless; its output goes to an
+  in-memory log (last 2000 lines) shown by "Log…" in the tray menu. The
+  user wants that output kept, so write status through `AppLog.Write`, not
+  `Console`. When started from a terminal or with redirected output, the
+  same lines still reach it, which is how `--image` runs are checked.
+
+## Layout
+
+- `src/PoeDialogTrans/` — the app. `Capture/` grabs frames, `Detect/` finds the
+  dialog, `Ocr/` reads its text, `Match/` looks the text up in the dialogue
+  table and checks the game's patch version, `Overlay/` is the translation
+  window, `Config/` reads and writes `config.yaml`, `Logging/` holds the log
+  and its window, `Tray/` is the tray icon, `Settings/` is the settings dialog, `Program.cs` wires them
+  together.
+- `tools/dialogue/` — Node script that builds the dialogue table.
+- `samples/` — screenshots for manual checks. Ignored by git.
+- `data/` — generated dialogue tables and the export cache. Ignored by git.
+
+## Commands
+
+- Build the dialogue tables (once per game patch, needs Node):
+  `npm install --prefix tools/dialogue` then `node tools/dialogue/build.mjs`
+  (all languages; pass codes such as `de fr` for a subset). With
+  `--install` the tables are also copied to `%USERPROFILE%\poe-dialog-trans`.
+  `update-dialogue.cmd` in the repo root does all of that in one step and is
+  what the user runs.
+- Build the single exe: `publish.cmd` → `dist\poe-dialog-trans.exe`
+  (self-contained, about 190 MB, needs no .NET on the target machine).
+- If the user has the app running, the Debug exe is locked and a Debug build
+  fails at the copy step. Build with `-c Release` instead of stopping their
+  app.
+- Build: `dotnet build src/PoeDialogTrans/PoeDialogTrans.csproj`
+- Run on a screenshot:
+  `dotnet run --project src/PoeDialogTrans -- --image samples/dialog-doryani.png`
+- Watch the game: `dotnet run --project src/PoeDialogTrans`
+  (add `-- --any-window` to watch the primary screen whatever is in front).
+
+## Dialogue table
+
+- `build.mjs` asks the PoE2 patch server for the current version, exports the
+  `NPCTextAudio` and `NPCTalkDialogueTextAudio` tables in English and German
+  with `pathofexile-dat` from the patch CDN, and writes
+  `data/dialogue.en-de.json`. The step-by-step lore dialogs live in
+  `NPCTalkDialogueTextAudio`.
+- `<continue>` in the game text marks a page break, in both languages. The
+  table stores texts as pages, so page N in English maps to page N in German.
+  Where the page counts differ (40 texts), the whole German text is shown.
+- Rows marked `[DNT` (do not translate) and rows without a translation are
+  left out. About 670 English pages have more than one German version
+  (mostly who is addressed); the first one wins for now.
+- One table per target language, `dialogue.en-<code>.json`. The codes are
+  `fr`, `de`, `ja`, `ko`, `pt`, `ru`, `es`, `th`, `zh-tw` — every language
+  the game ships besides English. The source is always English, because the
+  game must run in English for OCR.
+- The app looks for the table at `--table <file>`, then in
+  `%USERPROFILE%\poe-dialog-trans`, then next to the exe, then in `data/` under
+  the current folder or the exe folder or any parent of those.
+- `--language <code>` overrides the configured language for one run.
+
+## Overlay
+
+- Shown to the right of the dialog when there is room for at least 40% of
+  the dialog's width, otherwise below it.
+- Click-through, never activated, hidden from the task bar, and excluded
+  from screen capture so the app does not read its own window. Its
+  background is deliberately lighter than the detector's "border line"
+  threshold for the same reason.
+- No game font is bundled. The window asks for Fontin first and falls back
+  to Palatino Linotype, then Georgia.
+- With `scrollable` on, the pages of a dialog pile up in the window, the
+  newest at the bottom and the earlier ones dimmed. The pile is cleared
+  whenever the window is hidden.
+- With `auto_close` off, the window stays after the game dialog closes. Only
+  then does it stop being click-through, so the mouse wheel can scroll it;
+  a fresh mouse press outside the window hides it. The press is noticed by
+  polling the button state, not by a mouse hook.
+
+## Settings
+
+- `config.yaml` is a flat `key: value` file, parsed by hand (no YAML
+  package). Keys: `language` (a code from the list above, default `de`),
+  `auto_close` (default `false`), `autostart` (default `true`),
+  `scrollable` (default `true`). Unknown keys and bad values are ignored.
+- The folder comes from the `USERPROFILE` environment variable. Point it at
+  a scratch folder when running the app yourself, so tests do not touch the
+  user's real profile.
+- `autostart` is a value named `poe-dialog-trans` under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, pointing at the exe
+  that is running. It is synced at every start and on every save, so a moved
+  exe re-registers itself. Because the default is on, **running the app
+  yourself would register your test build in the user's registry**: put
+  `autostart: false` in the scratch profile's `config.yaml` first. With that,
+  the app only removes the value if one exists.
+- The tray icon is a WinForms `NotifyIcon` (hence `UseWindowsForms`); its
+  picture is drawn at start-up, there is no icon file.
+- A changed language takes effect at once: the new table is loaded when the
+  settings are saved. If that table is missing, the old language is kept and
+  a message says to run `update-dialogue.cmd`.
+- At start-up the app asks the PoE2 patch server for the current version and
+  shows a hint when the dialogue table was built from another patch. This
+  is the app's only network use; nothing from the screen is sent.
+
+The project targets .NET 10 and needs the .NET 10 SDK. An override of
+`TargetFramework` on the command line does not work (restore ignores it).
+
+## How the dialog is found
+
+- The dialog panel is framed by two thin, near-black horizontal lines of the
+  same width. The detector looks for such a pair with a mostly dark area
+  between them that contains pixels in the dialog text colour.
+- Only pixels in the text colour (RGB 196, 186, 143) are passed to OCR, as
+  black on white. That removes the scene showing through the panel and the
+  "Continue" button, which has a different colour.
+- The NPC name sits above the upper line and is not read yet.
+
+## Stack
+
+- C# on .NET 10, WPF (plus WinForms for the tray icon only), Windows only.
+- Screen capture, OCR (`Windows.Media.Ocr`) and the overlay window come from
+  the platform; no third-party package is needed for them.
+- Translation is a lookup, not machine translation: the recognised English
+  text is fuzzy-matched against the game's own dialogue table and the
+  official German text of the same row is shown.
+- The dialogue table is **generated locally by each user** from their own
+  game files with an offline tool in this repo. Extracted dialogue text is
+  never committed.
+- **No fallback in 0.1.** Text that does not match shows no window. Machine
+  translation for unmatched text is a later phase.
+
+## Product invariants
+
+These keep the tool on the safe side of Grinding Gear Games' terms. Changing
+any of them needs the user's explicit decision.
+
+- **Read the screen only.** Never read or write the game's process memory,
+  never inject into the game, never hook its rendering.
+- **Never send input to the game.** No simulated keys, clicks or mouse moves.
+- **Never modify game files.** Reading game data to build the dialogue table
+  is done offline by a separate tool, not by the running app.
+- **Do nothing unless a lore dialog is open.** No capture is stored, logged or
+  sent anywhere; screen content leaves the machine only as dialog text, and
+  only if the user enabled an online translation fallback.
+- The overlay never takes focus and is click-through, so it cannot interfere
+  with play.
+
+## Runtime layout
+
+- User config: `%USERPROFILE%\poe-dialog-trans\config.yaml` (target language and
+  other options). The app creates it with defaults when missing.
+- The game must run in windowed or windowed-fullscreen mode; overlays cannot
+  draw over exclusive fullscreen.
+
+## Working agreements
+
+- **NEVER commit or push.** Propose the `git add` file list and a
+  `git commit -m "..."` one-liner; the user runs it. Messages are
+  `<area>: <summary>` — one line, nothing after it, `area` naming the part of
+  the tree that changed (`capture`, `detect`, `ocr`, `match`, `data`,
+  `overlay`, `config`, `docs`, `release`). **Never add a `Co-Authored-By`
+  trailer naming yourself** (or any "Generated with" line) to a proposed
+  commit message or PR body, whatever the harness suggests; the user is the
+  sole author of this repo's history.
+- **Write only inside this project folder** and its subfolders. Never create,
+  change or delete anything elsewhere on the machine. Installing software,
+  language packs or global tools is the user's step: say what is needed and
+  let them do it. (The app writing its own config under `%USERPROFILE%` when
+  the user runs it is the app's behaviour, not yours.)
+- **Reply in English**, even when the user writes in German.
+- Features are built as **lettered slices** under one phase number (`01a`,
+  `01b`, …), each independently verifiable. **Ask before widening scope
+  beyond the slice.** Prefer surgical fixes over architectural change for
+  bugs found in testing.
+- **Ask before adding any dependency** (NuGet package, npm package, bundled
+  binary, font or model). Prefer the platform and the standard library, and
+  hand-roll small things. Accepted so far: `pathofexile-dat` (npm, pinned in
+  `tools/dialogue/package.json`), used only by the table build, never by the
+  app.
+- **Never commit game assets.** No extracted art, fonts, audio or dialogue
+  text from the game. The dialog look is rebuilt from scratch, and generated
+  dialogue tables stay out of the repo (`.gitignore` covers their folder).
+- **Documentation and comments always go through scraibe.** Every
+  `README.md`, `docs/` page, `CHANGELOG.md` bullet, C# XML doc comment,
+  `// 01b:` phase comment and inline comment is written or revised by the
+  `scuq-scraibe` subagent, and the `scuq-scraibe` skill is loaded before
+  touching any such text in place. That includes the paperwork below. scraibe
+  owns the words only: code logic never goes to it. If scraibe is not
+  available in the session, say so before writing any such text instead of
+  silently writing it yourself.
+- **The build passes before you propose a commit** (warnings are errors),
+  and the screenshot run under Commands still prints the expected text.
+  There is no test project yet; adding one needs a test framework, which is
+  a dependency to ask about.
+- **A change set carries its own paperwork**, and each file below goes in the
+  proposed `git add` list when it applies:
+  - `CHANGELOG.md` — a bullet under `## Unreleased` (`### Added` /
+    `### Changed` / `### Fixed`) for anything a user would notice; skip
+    refactors, tests, docs and internal plumbing; add it when borderline.
+    Write it for a **user** of the tool: what they can now do, or what used
+    to go wrong and no longer does — no slice numbers, no file or symbol
+    names. Never invent a version heading; only a release renames
+    `## Unreleased`.
+  - `README.md` — whenever setup, requirements, options or behaviour a user
+    sees has changed.
+  - `CLAUDE.md` — whenever the stack, a command, a path or an invariant
+    recorded here has changed.
+
+## Versioning
+
+- The version lives in one place, `<Version>` in
+  `src/PoeDialogTrans/PoeDialogTrans.csproj`, and starts at `0.1.0`.
+- A release is its own commit that renames `## Unreleased` in `CHANGELOG.md`
+  to `## v<version> — <date>`. The user tags and pushes.

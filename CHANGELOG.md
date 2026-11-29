@@ -1,0 +1,19 @@
+# Changelog
+
+This file lists all notable changes to poe-dialog-trans, newest first.
+
+## Unreleased
+
+### Added
+
+- The program shows the official translation of a lore dialog in a window next to the dialog, while the game stays in English.
+- The translation window looks like the dialog boxes of the game.
+- You can select each other language of the game for the translation: French, German, Japanese, Korean, Portuguese, Russian, Spanish, Thai, and Traditional Chinese.
+- The translation window keeps the earlier pages of a dialog, and you can scroll back with the mouse wheel after the game dialog closes.
+- The translation window stays open until you click outside it.
+- A tray icon opens a settings dialog with four settings: the language, close with the game dialog, keep earlier pages, and start after login.
+- The tray menu opens a log window that lists each dialog page with its translation.
+- The program saves the settings in `%USERPROFILE%\poe-dialog-trans\config.yaml`.
+- At start, the program shows a notice if the game got a patch after you downloaded the dialogue texts.
+- `update-dialogue.cmd` downloads the dialogue texts again in one step.
+- `publish.cmd` builds one `poe-dialog-trans.exe` that runs without an installed .NET.

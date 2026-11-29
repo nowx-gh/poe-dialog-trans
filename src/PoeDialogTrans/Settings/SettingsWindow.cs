@@ -1,0 +1,127 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using PoeDialogTrans.Config;
+
+namespace PoeDialogTrans.Settings;
+
+/// <summary>The dialog box for the four settings, which the user opens from the tray icon.</summary>
+/// <remarks>The dialog box does not write the config file. The caller saves <see cref="Result"/>.</remarks>
+public sealed class SettingsWindow : Window
+{
+    // The panel color and the text color of the overlay, and a dimmed color for the notes.
+    private static readonly Brush PanelBrush = new SolidColorBrush(Color.FromRgb(0x1E, 0x1C, 0x1A));
+    private static readonly Brush TextBrush = new SolidColorBrush(Color.FromRgb(0xC4, 0xBA, 0x8F));
+    private static readonly Brush NoteBrush = new SolidColorBrush(Color.FromRgb(0x8C, 0x84, 0x6C));
+
+    private readonly ComboBox language;
+    private readonly CheckBox autoClose;
+    private readonly CheckBox scrollable;
+    private readonly CheckBox autostart;
+
+    /// <summary>Makes the dialog box with the current settings selected.</summary>
+    /// <param name="config">The current settings.</param>
+    public SettingsWindow(AppConfig config)
+    {
+        Title = "poe-dialog-trans settings";
+        Background = PanelBrush;
+        Foreground = TextBrush;
+        FontSize = 14;
+        SizeToContent = SizeToContent.WidthAndHeight;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Topmost = true;
+        Result = config;
+
+        language = new ComboBox { MinWidth = 180, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach ((string code, string name) in AppConfig.Languages)
+        {
+            language.Items.Add(new ComboBoxItem { Content = name, Tag = code });
+            if (code == config.Language)
+            {
+                language.SelectedIndex = language.Items.Count - 1;
+            }
+        }
+
+        autoClose = new CheckBox
+        {
+            Content = "Close the translation together with the game dialog",
+            IsChecked = config.AutoClose,
+            Foreground = TextBrush,
+        };
+        scrollable = new CheckBox
+        {
+            Content = "Keep earlier pages of a dialog and allow scrolling back",
+            IsChecked = config.Scrollable,
+            Foreground = TextBrush,
+        };
+
+        autostart = new CheckBox
+        {
+            Content = "Start automatically after login",
+            IsChecked = config.Autostart,
+            Foreground = TextBrush,
+        };
+
+        var save = new Button { Content = "Save", MinWidth = 90, Padding = new Thickness(8, 4, 8, 4), IsDefault = true };
+        var cancel = new Button
+        {
+            Content = "Cancel",
+            MinWidth = 90,
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(10, 0, 0, 0),
+            IsCancel = true,
+        };
+        save.Click += (_, _) =>
+        {
+            Result = new AppConfig
+            {
+                Language = (language.SelectedItem as ComboBoxItem)?.Tag as string ?? config.Language,
+                AutoClose = autoClose.IsChecked == true,
+                Scrollable = scrollable.IsChecked == true,
+                Autostart = autostart.IsChecked == true,
+            };
+            DialogResult = true;
+        };
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 24, 0, 0),
+        };
+        buttons.Children.Add(save);
+        buttons.Children.Add(cancel);
+
+        var layout = new StackPanel { Margin = new Thickness(24) };
+        layout.Children.Add(new TextBlock { Text = "Translate to", Margin = new Thickness(0, 0, 0, 6) });
+        layout.Children.Add(language);
+        layout.Children.Add(Spaced(autoClose, 22));
+        layout.Children.Add(Note("When off, the translation stays until you click somewhere else."));
+        layout.Children.Add(Spaced(scrollable, 18));
+        layout.Children.Add(Note("Scroll with the mouse wheel once the game dialog has closed."));
+        layout.Children.Add(Spaced(autostart, 18));
+        layout.Children.Add(buttons);
+        Content = layout;
+    }
+
+    /// <summary>The settings to use: the selection of the user after Save, or the settings from the constructor after Cancel.</summary>
+    public AppConfig Result { get; private set; }
+
+    private static FrameworkElement Spaced(FrameworkElement element, double top)
+    {
+        element.Margin = new Thickness(0, top, 0, 0);
+        return element;
+    }
+
+    private static TextBlock Note(string text)
+    {
+        return new TextBlock
+        {
+            Text = text,
+            Foreground = NoteBrush,
+            FontSize = 12,
+            Margin = new Thickness(22, 4, 0, 0),
+        };
+    }
+}
