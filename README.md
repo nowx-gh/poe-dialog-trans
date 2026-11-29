@@ -66,19 +66,33 @@ You need these items:
 - The English text recognition of Windows.
 - Path of Exile 2 in windowed mode or windowed fullscreen mode, with English as the game language.
 - [Node.js](https://nodejs.org), to download the dialogue texts.
-- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), to build the program.
+
+To build the program yourself, you also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 An English Windows has the English text recognition by default.
 If it is missing, add English under **Settings > Time & language > Language & region**.
 The translation window cannot show above a game in exclusive fullscreen mode.
-You do not need the .NET 10 SDK to run the program after the build.
+The program is self-contained, so you do not need .NET to run it.
 
 ## Installation
 
-1. Download or clone this repository.
-2. Double-click `publish.cmd` to build `dist\poe-dialog-trans.exe`.
+1. Download `poe-dialog-trans.exe` from the [release page](https://github.com/nowx-gh/poe-dialog-trans/releases).
+2. Download or clone this repository.
 3. Double-click `update-dialogue.cmd` to download the dialogue texts.
-4. Start `dist\poe-dialog-trans.exe`.
+4. Start `poe-dialog-trans.exe`.
+
+The exe does not include the dialogue texts, so the exe alone is not enough.
+`update-dialogue.cmd` and the folder `tools\dialogue` are in the repository.
+The exe has no code signature.
+At the first start, Windows SmartScreen can show the message "Windows protected your PC".
+Then click **More info**, and then click **Run anyway**.
+
+To build the exe yourself, install the .NET 10 SDK and do these steps in place of step 1:
+
+1. Download or clone this repository.
+2. Double-click `publish.cmd`.
+
+`publish.cmd` writes the exe to `dist\poe-dialog-trans.exe`.
 
 `update-dialogue.cmd` installs the package `pathofexile-dat` with npm.
 Then it downloads the dialogue texts for all languages from the update servers of the game.
@@ -158,7 +172,7 @@ The program uses these files:
 
 - `%USERPROFILE%\poe-dialog-trans\config.yaml`: The settings.
 - `%USERPROFILE%\poe-dialog-trans\dialogue.en-<code>.json`: The dialogue table, one file for each language.
-- `dist\poe-dialog-trans.exe`: The program.
+- `poe-dialog-trans.exe`: The program. You download it from the release page, or `publish.cmd` writes it to the folder `dist`.
 - `LICENSE`: The MIT license of the program.
 
 If the folder `%USERPROFILE%\poe-dialog-trans` has no dialogue table for the language, the program looks in the folder of the exe.
@@ -173,7 +187,7 @@ The program has these limits:
 - The log window, the autostart value in the registry, and translations in non-Latin scripts are not tested.
 - Text that is not in the dialogue data of the game shows no translation.
 - Some English lines have more than one translation, different for each person that the NPC speaks to. The window shows the first one.
-- The program does not include the font of the game. If your PC has the free font Fontin, the window uses it.
+- The program does not include the font of the game. If your PC has the free font Fontin, the window uses it. You can download [Fontin](https://www.exljbris.com/fontin.html).
 
 ## Disclaimer
 
