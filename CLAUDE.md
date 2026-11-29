@@ -6,12 +6,12 @@ with the same text in the configured language. The window is styled like the
 game's own dialog boxes. The translation quality is the point of the project;
 everything else serves it.
 
-Current version: **0.1** (in development). It translates from English into
+Current version: **0.1.0**, released. It translates from English into
 any other language the game ships.
 
 ## Status
 
-Phase 01 in progress.
+Phase 01 is done: all slices, 01a to 01e, are done.
 
 - **01a — done:** captures the screen, finds an open lore dialog and reads
   its text. The user confirmed recognition works in the running game.
@@ -29,8 +29,10 @@ Phase 01 in progress.
   window in place of the console, and autostart after login. Not seen by
   anyone yet: the log window, the autostart entry actually being written,
   and non-Latin scripts in the overlay.
-- The user considers 0.1 complete. The release commit (renaming
-  `## Unreleased`) has not been made.
+- Version 0.1.0 is released: `CHANGELOG.md` carries the heading
+  `v0.1.0 — 2026-11-29`. The user tags and pushes.
+- The folder is a git repository. The sources were imported in one commit,
+  and the remote `origin` is a GitHub repository.
 - scraibe is installed in `.claude/` (ignored by git), from the public
   `scuq/ai-skills` repository. `README.md`, `CHANGELOG.md` and all code
   comments had their first scraibe pass. Open questions from that pass: the
@@ -110,6 +112,9 @@ Phase 01 in progress.
   threshold for the same reason.
 - No game font is bundled. The window asks for Fontin first and falls back
   to Palatino Linotype, then Georgia.
+- Never commit Fontin. Its license (exljbris free font license) forbids
+  redistribution without the permission of the author. A user can install it
+  from https://www.exljbris.com/fontin.html, and the overlay then uses it.
 - With `scrollable` on, the pages of a dialog pile up in the window, the
   newest at the bottom and the earlier ones dimmed. The pile is cleared
   whenever the window is hidden.
