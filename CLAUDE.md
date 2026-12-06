@@ -250,11 +250,12 @@ ignores it).
   black on white. That removes the scene showing through the panel and the
   "Continue" button, which has a different colour.
 - The NPC name sits above the upper line and is not read yet.
-- Known issue, not fixed: after a Proclamation box closes, the detector can
-  read the quest tracker on the right of the screen as a dialog for about five
-  seconds ("Treacherous Ground Secrets in the Dark", "Secrets in the Dark").
-  The log shows only `(no match)` lines for it. Movement closes the window
-  anyway.
+- Known issue, not fixed: after a Proclamation box closed, the log once showed
+  the recognised text "Treacherous Ground Secrets in the Dark" and "Secrets in
+  the Dark" with `(no match)` for about five seconds. The source on the screen
+  is not confirmed. The user doubts that it is the quest tracker. Movement
+  closes the window anyway. The user decided on 2026-12-06 not to change the
+  detector for it.
 
 ## Stack
 
