@@ -6,6 +6,8 @@ poe-dialog-trans is a Windows tool that shows the official translation of a Path
 An AI assistant wrote most of the code, and the human project owner had the ideas, reviewed the changes, and tested them.
 To start, do the procedure in the section Installation.
 
+![Screenshot: a Path of Exile 2 dialog with the translation window of poe-dialog-trans](https://github.com/user-attachments/assets/c6e29a88-8a65-45d7-a6b6-1b0a97960e74)
+
 ## Usage
 
     poe-dialog-trans [--image <file>] [--table <file>] [--language <code>] [--any-window]
