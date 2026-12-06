@@ -77,6 +77,10 @@ Phase 01 is done: all slices, 01a to 01e, are done.
 - Build: `dotnet build src/PoeDialogTrans/PoeDialogTrans.csproj`
 - Run on a screenshot:
   `dotnet run --project src/PoeDialogTrans -- --image samples/dialog-doryani.png`
+  The second check is `samples/dialog-finn-dark.png` (a dark scene). It must
+  read the Finn text with an exact match. The third check is
+  `samples/dialog-finn-tomb.png` (a dark scene). It must match the Finn
+  "wooden tomb" text exactly.
 - Watch the game: `dotnet run --project src/PoeDialogTrans`
   (add `-- --any-window` to watch the primary screen whatever is in front).
 
@@ -153,9 +157,22 @@ The project targets .NET 10 and needs the .NET 10 SDK. An override of
 
 ## How the dialog is found
 
-- The dialog panel is framed by two thin, near-black horizontal lines of the
-  same width. The detector looks for such a pair with a mostly dark area
-  between them that contains pixels in the dialog text colour.
+- The dialog panel is framed by two thin, near-black horizontal lines. The
+  detector looks for such a pair with a mostly dark area
+  between them that contains pixels in the dialog text colour. One matching
+  end (left or right) is enough, because a line can continue into a dark
+  scene. The region is the overlap of the two lines.
+- A row joins a line only when both ends of its dark run match the ends of
+  the line. In dark scenes, the rows next to a line are also dark, and
+  without this rule they make a group that is too thick for a line.
+- When several pairs fit, the pair with the most text-colour samples wins. Of
+  the pairs with at least 99% of that text, the smallest wins. In dark
+  scenes, a row between text lines also passes as a border line, and a pair
+  made from it cuts through the text. The samples are the pixels at
+  multiples of `SampleStep`, a grid fixed to the frame, so regions around the
+  same text get the same count. They are counted once per frame in
+  summed-area tables, because dark scenes give thousands of pairs (4302 in
+  `samples/dialog-finn-tomb.png`).
 - Only pixels in the text colour (RGB 196, 186, 143) are passed to OCR, as
   black on white. That removes the scene showing through the panel and the
   "Continue" button, which has a different colour.

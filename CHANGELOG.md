@@ -2,6 +2,12 @@
 
 This file lists all notable changes to poe-dialog-trans, newest first.
 
+## Unreleased
+
+### Fixed
+
+- In some dark scenes, the translation window did not open. The program did not find the dialog, or it read only part of the text. The program now finds the dialog and reads the full text.
+
 ## v0.1.0 — 2026-11-29
 
 ### Added
