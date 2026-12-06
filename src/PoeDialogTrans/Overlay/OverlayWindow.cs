@@ -108,8 +108,16 @@ public sealed class OverlayWindow : Window
         handle = new WindowInteropHelper(this).EnsureHandle();
         int style = GetWindowLong(handle, GwlExStyle);
         SetWindowLong(handle, GwlExStyle, style | WsExTransparent | WsExNoActivate | WsExToolWindow);
-        // Screen capture does not contain this window, so the app does not read its own text.
-        SetWindowDisplayAffinity(handle, WdaExcludeFromCapture);
+    }
+
+    /// <summary>When true, screen captures do not contain this window.</summary>
+    /// <remarks>
+    /// Set this to true only when the app captures the whole screen (<c>--any-window</c>). Then the app does not read its own text.
+    /// A capture of the game window does not contain other windows, so a screenshot shows the translation.
+    /// </remarks>
+    public bool HiddenFromCapture
+    {
+        set => SetWindowDisplayAffinity(handle, value ? WdaExcludeFromCapture : WdaNone);
     }
 
     /// <summary>When true, the window hides as soon as the game dialog closes.</summary>
@@ -363,12 +371,13 @@ public sealed class OverlayWindow : Window
             || (GetAsyncKeyState(VkD) & 0x8000) != 0;
     }
 
-    // GWL_EXSTYLE, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE, WDA_EXCLUDEFROMCAPTURE, VK_LBUTTON, VK_RBUTTON,
+    // GWL_EXSTYLE, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE, WDA_NONE, WDA_EXCLUDEFROMCAPTURE, VK_LBUTTON, VK_RBUTTON,
     // and VK_MBUTTON from the Windows headers. WDA_EXCLUDEFROMCAPTURE needs Windows 10 version 2004 or later.
     private const int GwlExStyle = -20;
     private const int WsExTransparent = 0x00000020;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
+    private const uint WdaNone = 0x00000000;
     private const uint WdaExcludeFromCapture = 0x00000011;
     private const int VkLeftButton = 0x01;
     private const int VkRightButton = 0x02;

@@ -129,7 +129,13 @@ internal static class Program
         }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var overlay = new OverlayWindow { AutoClose = config.AutoClose, Scrollable = config.Scrollable };
+        var overlay = new OverlayWindow
+        {
+            AutoClose = config.AutoClose,
+            Scrollable = config.Scrollable,
+            // Only a capture of the whole screen (--any-window) contains the overlay, and the app must not read it.
+            HiddenFromCapture = anyWindow,
+        };
         using var stop = new CancellationTokenSource();
         using var tray = new TrayIcon($"{AppName} {VersionText()}");
 

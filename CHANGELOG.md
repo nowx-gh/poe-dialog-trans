@@ -2,6 +2,12 @@
 
 This file lists all notable changes to poe-dialog-trans, newest first.
 
+## Unreleased
+
+### Changed
+
+- Screenshots and screen recordings now show the translation window. PrintScreen and Win+Shift+S capture it. Alt+PrintScreen captures only the game window, so it does not show it. With the option `--any-window`, the window stays hidden from captures.
+
 ## v0.3.0 — 2026-12-06
 
 ### Changed

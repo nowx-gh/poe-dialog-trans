@@ -11,7 +11,7 @@ any other language the game ships.
 
 ## Status
 
-Phase 01 is done: all slices, 01a to 01i, are done. The bullets list the parts not yet seen in the game.
+Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts not yet seen in the game.
 
 - **01a — done:** captures the screen, finds an open lore dialog and reads
   its text. The user confirmed recognition works in the running game.
@@ -49,6 +49,8 @@ Phase 01 is done: all slices, 01a to 01i, are done. The bullets list the parts n
   outside the dialog). The user saw it in the game: closing with WASD and with
   a click works, Continue through the pages keeps the window, and the
   Proclamation window closes at once when the character walks away.
+- **01j — done:** screenshots show the translation window. Not seen in the
+  game yet.
 - Version 0.3.0 is released: `CHANGELOG.md` carries the heading
   `v0.3.0 — 2026-12-06`. The user tags, pushes, and attaches the exe to the
   GitHub release.
@@ -159,10 +161,13 @@ Phase 01 is done: all slices, 01a to 01i, are done. The bullets list the parts n
   the switch the window is cleared once, because a page shown beside the
   dialog has another font size. A short scrolling text that fits the panel
   matches as a whole page and shows beside the dialog.
-- Click-through, never activated, hidden from the task bar, and excluded
-  from screen capture so the app does not read its own window. Its
-  background is deliberately lighter than the detector's "border line"
-  threshold for the same reason.
+- Click-through, never activated, and hidden from the task bar. It is
+  excluded from screen capture only with `--any-window`, because that mode
+  captures the whole primary screen and would read the window. The capture
+  of the game window does not contain other windows (verified by a test),
+  so screenshots show the translation. This is the user's decision, with no
+  setting. The background is deliberately lighter than the detector's
+  "border line" threshold, so the app does not read its own window.
 - No game font is bundled. The window asks for Fontin first and falls back
   to Palatino Linotype, then Georgia.
 - Never commit Fontin. Its license (exljbris free font license) forbids

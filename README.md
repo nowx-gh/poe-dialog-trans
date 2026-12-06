@@ -38,6 +38,7 @@ By default, the window does these things:
 - It closes when your character moves: when you press W, A, S, or D, or click in the game outside the window.
 - It stays open when you click on the game dialog itself, for example on Continue.
 - It lets all clicks through to the game while the game dialog is open.
+- It shows in a screenshot or a recording of the whole screen. Alt+PrintScreen captures only the game window, so it does not show the window.
 
 The program has no main window.
 It shows an icon with the letter D in the system tray.
@@ -169,7 +170,7 @@ When `autostart` is `false`, the program deletes that value.
 
 Each option is for a start from a terminal.
 
-- `--any-window`: Watch the primary screen, also when Path of Exile 2 is not the active window. By default, the program watches the game window only while it is the active window.
+- `--any-window`: Watch the primary screen, also when Path of Exile 2 is not the active window. By default, the program watches the game window only while it is the active window. With this option, the translation window is hidden from screen captures, so that the program does not read it.
 - `--image <file>`: Read one screenshot file and not the screen, write the English text and the translation to the terminal, and then stop. The program uses the default settings and does not read or write `config.yaml`.
 - `--language <code>`: Use this language for one run, and ignore the language in the settings.
 - `--table <file>`: Use this file as the dialogue table.
