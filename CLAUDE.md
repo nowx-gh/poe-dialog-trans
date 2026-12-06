@@ -6,7 +6,7 @@ with the same text in the configured language. The window is styled like the
 game's own dialog boxes. The translation quality is the point of the project;
 everything else serves it.
 
-Current version: **0.3.0**, released. It translates from English into
+Current version: **1.1.0**, released. It translates from English into
 any other language the game ships.
 
 ## Status
@@ -51,8 +51,8 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
   Proclamation window closes at once when the character walks away.
 - **01j — done:** screenshots show the translation window. Not seen in the
   game yet.
-- Version 0.3.0 is released: `CHANGELOG.md` carries the heading
-  `v0.3.0 — 2026-12-06`. The user tags, pushes, and attaches the exe to the
+- Version 1.1.0 is released: `CHANGELOG.md` carries the heading
+  `v1.1.0 — 2026-12-06`. The user tags, pushes, and attaches the exe to the
   GitHub release.
 - The folder is a git repository. The sources were imported in one commit,
   and the remote `origin` is a GitHub repository.
@@ -401,3 +401,5 @@ any of them needs the user's explicit decision.
   release changes both files.
 - A release is its own commit that renames `## Unreleased` in `CHANGELOG.md`
   to `## v<version> — <date>`. The user tags, pushes, and attaches the exe.
+- Version 1.0.0 was skipped on purpose (user decision, 2026-12-06). The release
+  after v0.3.0 is v1.1.0. Do not add a v1.0.0.
