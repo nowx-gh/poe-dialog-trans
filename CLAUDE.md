@@ -6,7 +6,7 @@ with the same text in the configured language. The window is styled like the
 game's own dialog boxes. The translation quality is the point of the project;
 everything else serves it.
 
-Current version: **0.1.0**, released. It translates from English into
+Current version: **0.2.0**, released. It translates from English into
 any other language the game ships.
 
 ## Status
@@ -42,8 +42,9 @@ Phase 01 is done: all slices, 01a to 01g, are done. The bullets list the parts n
   That led to the fixed place (see Overlay). The user saw the fixed place in
   the game: the Proclamation shows at the bottom right with the right font
   size.
-- Version 0.1.0 is released: `CHANGELOG.md` carries the heading
-  `v0.1.0 — 2026-11-29`. The user tags and pushes.
+- Version 0.2.0 is released: `CHANGELOG.md` carries the heading
+  `v0.2.0 — 2026-12-06`. The user tags, pushes, and attaches the exe to the
+  GitHub release.
 - The folder is a git repository. The sources were imported in one commit,
   and the remote `origin` is a GitHub repository.
 - scraibe is installed in `.claude/` (ignored by git), from the public
@@ -253,7 +254,7 @@ The project targets .NET 10 and needs the .NET 10 SDK. An override of
 - The dialogue table is **generated locally by each user** from their own
   game files with an offline tool in this repo. Extracted dialogue text is
   never committed.
-- **No fallback in 0.1.** Text that does not match shows no window. Machine
+- **No fallback.** Text that does not match shows no window. Machine
   translation for unmatched text is a later phase.
 
 ## Product invariants
@@ -335,7 +336,10 @@ any of them needs the user's explicit decision.
 
 ## Versioning
 
-- The version lives in one place, `<Version>` in
-  `src/PoeDialogTrans/PoeDialogTrans.csproj`, and starts at `0.1.0`.
+- The source of the version is `<Version>` in
+  `src/PoeDialogTrans/PoeDialogTrans.csproj`. It started at `0.1.0`.
+- `src/PoeDialogTrans/app.manifest` repeats the version in
+  `assemblyIdentity version`, with four parts (for example `0.2.0.0`). A
+  release changes both files.
 - A release is its own commit that renames `## Unreleased` in `CHANGELOG.md`
-  to `## v<version> — <date>`. The user tags and pushes.
+  to `## v<version> — <date>`. The user tags, pushes, and attaches the exe.

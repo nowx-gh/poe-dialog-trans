@@ -2,7 +2,7 @@
 
 This file lists all notable changes to poe-dialog-trans, newest first.
 
-## Unreleased
+## v0.2.0 — 2026-12-06
 
 ### Added
 
