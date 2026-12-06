@@ -6,7 +6,7 @@ with the same text in the configured language. The window is styled like the
 game's own dialog boxes. The translation quality is the point of the project;
 everything else serves it.
 
-Current version: **0.2.0**, released. It translates from English into
+Current version: **0.3.0**, released. It translates from English into
 any other language the game ships.
 
 ## Status
@@ -49,8 +49,8 @@ Phase 01 is done: all slices, 01a to 01i, are done. The bullets list the parts n
   outside the dialog). The user saw it in the game: closing with WASD and with
   a click works, Continue through the pages keeps the window, and the
   Proclamation window closes at once when the character walks away.
-- Version 0.2.0 is released: `CHANGELOG.md` carries the heading
-  `v0.2.0 — 2026-12-06`. The user tags, pushes, and attaches the exe to the
+- Version 0.3.0 is released: `CHANGELOG.md` carries the heading
+  `v0.3.0 — 2026-12-06`. The user tags, pushes, and attaches the exe to the
   GitHub release.
 - The folder is a git repository. The sources were imported in one commit,
   and the remote `origin` is a GitHub repository.

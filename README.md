@@ -201,7 +201,7 @@ Then it looks in a `data` folder in the current folder, in the folder of the exe
 
 The program has these limits:
 
-- Tests of version 0.2 ran on one PC only.
+- Tests of version 0.3 ran on one PC only.
 - HDR and other screen resolutions than that of the test PC are not tested.
 - The log window, the autostart value in the registry, and translations in non-Latin scripts are not tested.
 - Text that is not in the dialogue data of the game shows no translation.
