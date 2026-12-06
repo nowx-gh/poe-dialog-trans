@@ -7,10 +7,15 @@ This file lists all notable changes to poe-dialog-trans, newest first.
 ### Changed
 
 - The program now needs Windows 11. On an older Windows, it shows the message "poe-dialog-trans needs Windows 11." and stops.
+- The translation window now closes as soon as your character moves, with W, A, S, or D, or with a mouse click in the game.
+- A click on the game dialog itself, for example on Continue, does not close the window. Reading and scrolling without a move keep it open.
 
 ### Fixed
 
 - The game no longer stutters while the program runs. Before, the game dropped frames several times each second.
+- Closing the translation window with a click often needed several clicks or several seconds.
+- The translation window did not close when you moved with W, A, S, or D.
+- After a proclamation, the translation window stayed open for some seconds while your character walked.
 
 ## v0.2.0 — 2026-12-06
 

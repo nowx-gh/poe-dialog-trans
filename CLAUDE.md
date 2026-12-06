@@ -11,7 +11,7 @@ any other language the game ships.
 
 ## Status
 
-Phase 01 is done: all slices, 01a to 01h, are done. The bullets list the parts not yet seen in the game.
+Phase 01 is done: all slices, 01a to 01i, are done. The bullets list the parts not yet seen in the game.
 
 - **01a — done:** captures the screen, finds an open lore dialog and reads
   its text. The user confirmed recognition works in the running game.
@@ -45,6 +45,10 @@ Phase 01 is done: all slices, 01a to 01h, are done. The bullets list the parts n
 - **01h — done:** capture with Windows.Graphics.Capture in place of GDI. The
   user saw it in the game: no frame spikes, no yellow border around the game
   window, and translations still appear.
+- **01i — done:** the translation closes on movement (W, A, S, D, or a click
+  outside the dialog). The user saw it in the game: closing with WASD and with
+  a click works, Continue through the pages keeps the window, and the
+  Proclamation window closes at once when the character walks away.
 - Version 0.2.0 is released: `CHANGELOG.md` carries the heading
   `v0.2.0 — 2026-12-06`. The user tags, pushes, and attaches the exe to the
   GitHub release.
@@ -167,10 +171,22 @@ Phase 01 is done: all slices, 01a to 01h, are done. The bullets list the parts n
 - With `scrollable` on, the pages of a dialog pile up in the window, the
   newest at the bottom and the earlier ones dimmed. The pile is cleared
   whenever the window is hidden.
-- With `auto_close` off, the window stays after the game dialog closes. Only
-  then does it stop being click-through, so the mouse wheel can scroll it;
-  a fresh mouse press outside the window hides it. The press is noticed by
-  polling the button state, not by a mouse hook.
+- Movement closes the window. While the window is visible, a 30 ms timer
+  (`CheckInput`) polls `GetAsyncKeyState` for the left, right and middle
+  button and for W, A, S, D (fixed, no setting). No hook.
+- While the app still sees the dialog (window click-through): a movement key
+  or a press outside `dialogArea` hides the window at once. `dialogArea` is
+  the detected region plus half its height downward, in screen pixels
+  (`Program.cs`). The hidden page is kept in `dismissedPage` and does not
+  return until the dialog closes; another page shows normally. A press inside
+  the area (Continue) does not count.
+- When the dialog closes, `DialogClosed(lastSeenTick, area)` hides the window
+  at once if a movement key was down, or a press outside the area happened,
+  after `lastSeenTick` (the app notices the close only after two captures,
+  about 0.5 s). Otherwise the window lingers: it stops being click-through
+  so the mouse wheel can scroll it, and hides when a movement key is down or
+  a button is down outside the window. A held button counts, because
+  click-to-move holds it. With `auto_close` on, it hides at the close.
 
 ## Settings
 
@@ -234,6 +250,11 @@ ignores it).
   black on white. That removes the scene showing through the panel and the
   "Continue" button, which has a different colour.
 - The NPC name sits above the upper line and is not read yet.
+- Known issue, not fixed: after a Proclamation box closes, the detector can
+  read the quest tracker on the right of the screen as a dialog for about five
+  seconds ("Treacherous Ground Secrets in the Dark", "Secrets in the Dark").
+  The log shows only `(no match)` lines for it. Movement closes the window
+  anyway.
 
 ## Stack
 
@@ -293,6 +314,11 @@ any of them needs the user's explicit decision.
 - **Never send input to the game.** No simulated keys, clicks or mouse moves.
 - **Never modify game files.** Reading game data to build the dialogue table
   is done offline by a separate tool, not by the running app.
+- **Input reading, decided by the user on 2026-12-06.** The overlay may read
+  the state of the mouse buttons and of W, A, S, D with `GetAsyncKeyState`
+  (polling, no hook, nothing stored beyond the presses of the last 10 s,
+  nothing sent) to close the translation on movement. Any other input reading
+  needs a new decision.
 - **Do nothing unless a lore dialog is open.** No capture is stored, logged or
   sent anywhere; screen content leaves the machine only as dialog text, and
   only if the user enabled an online translation fallback.

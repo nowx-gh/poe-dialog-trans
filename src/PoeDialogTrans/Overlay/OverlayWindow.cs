@@ -15,8 +15,12 @@ namespace PoeDialogTrans.Overlay;
 public sealed class OverlayWindow : Window
 {
     private const double EarlierPageOpacity = 0.55;
-    // The window finds a mouse press outside it with a timer that reads the button state. The app installs no mouse hook.
-    private const int ClickPollMilliseconds = 30;
+    // The window finds movement with a timer that reads the state of the mouse buttons and of W, A, S, and D.
+    // The app installs no mouse or keyboard hook and sends nothing to the game.
+    private const int InputPollMilliseconds = 30;
+    // The window keeps the mouse presses of this many milliseconds.
+    // DialogClosed needs only the presses since the dialog was last seen, and the app notices a closed dialog about half a second later.
+    private const int PressMemoryMilliseconds = 10_000;
 
     // The panel color is lighter than the limit for a border line in DialogDetector.
     // Thus the detector does not find the overlay as a dialog.
@@ -31,11 +35,21 @@ public sealed class OverlayWindow : Window
     private readonly ScrollViewer scroller;
     private readonly TextBlock moreAbove;
     private readonly Border panel;
-    private readonly DispatcherTimer clickTimer;
+    private readonly DispatcherTimer inputTimer;
     private readonly IntPtr handle;
+    // The mouse presses while the window is visible: the time (Environment.TickCount64) and the screen position.
+    private readonly List<(long Tick, int X, int Y)> presses = [];
 
     private string? lastPage;
     private bool buttonWasDown;
+    // True while the window stays after the game dialog closed.
+    private bool lingering;
+    // The last time a movement key was down, as Environment.TickCount64.
+    private long lastKeyTick = long.MinValue;
+    // The screen area of the open game dialog with its Continue button. A click there does not move the character.
+    private Int32Rect dialogArea;
+    // The page that a movement hid while the app still saw the dialog. It does not come back until the dialog closes.
+    private string? dismissedPage;
 
     public OverlayWindow()
     {
@@ -84,8 +98,8 @@ public sealed class OverlayWindow : Window
         };
         Content = panel;
 
-        clickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ClickPollMilliseconds) };
-        clickTimer.Tick += (_, _) => CheckClickOutside();
+        inputTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(InputPollMilliseconds) };
+        inputTimer.Tick += (_, _) => CheckInput();
 
         // EnsureHandle makes the window handle before the first Show, so the styles apply from the start.
         // WS_EX_TRANSPARENT lets clicks through to the game.
@@ -112,9 +126,26 @@ public sealed class OverlayWindow : Window
     /// <param name="fontPixels">The font size, in screen pixels.</param>
     /// <param name="maxHeight">The largest height of the window, in screen pixels. Longer text scrolls.</param>
     /// <param name="growUp">True to keep the bottom edge at <paramref name="screenY"/>. A longer text then moves the top edge up.</param>
-    public void ShowPage(string text, int screenX, int screenY, int width, double fontPixels, int maxHeight, bool growUp = false)
+    /// <param name="dialog">The screen area of the game dialog with its Continue button, in screen pixels. A mouse press inside it does not hide the window.</param>
+    public void ShowPage(
+        string text, int screenX, int screenY, int width, double fontPixels, int maxHeight, bool growUp = false, Int32Rect dialog = default)
     {
+        // The app can still see the text of a dialog for some seconds after the character walked away.
+        // A page that a movement hid must not open the window again.
+        if (text == dismissedPage)
+        {
+            return;
+        }
+
+        dismissedPage = null;
+        dialogArea = dialog;
         StopLingering();
+        if (!inputTimer.IsEnabled)
+        {
+            // A button that is already down when the window opens is not a new press.
+            buttonWasDown = AnyButtonDown();
+            inputTimer.Start();
+        }
 
         // WPF sizes are in units of 1/96 inch, so the method divides each pixel value by the DPI scale.
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
@@ -190,31 +221,40 @@ public sealed class OverlayWindow : Window
         }
     }
 
-    /// <summary>Hides the window after the game dialog closed, or keeps it until a mouse press outside it.</summary>
-    public void DialogClosed()
+    /// <summary>Hides the window after the game dialog closed, or keeps it until the character moves.</summary>
+    /// <param name="lastSeenTick">The time (Environment.TickCount64) of the last capture that showed the dialog.</param>
+    /// <param name="dialog">The screen area of the dialog with its Continue button, in screen pixels.</param>
+    /// <remarks>
+    /// The app notices the closed dialog only some captures later.
+    /// A movement in that time hides the window at once, so the user does not have to move a second time.
+    /// A press inside <paramref name="dialog"/>, for example on the Continue button that closed the dialog, is not a movement.
+    /// </remarks>
+    public void DialogClosed(long lastSeenTick, Int32Rect dialog)
     {
+        dismissedPage = null;
         if (!IsVisible)
         {
             return;
         }
 
-        if (AutoClose)
+        if (AutoClose || MovedSince(lastSeenTick, dialog))
         {
             HideAndClear();
             return;
         }
 
         // From here the window accepts the mouse, so that the mouse wheel can scroll the pages.
+        lingering = true;
         SetClickThrough(false);
-        // A button that is down at this moment is not a press that closes the window.
-        buttonWasDown = AnyButtonDown();
-        clickTimer.Start();
     }
 
     /// <summary>Hides the window and deletes all pages.</summary>
     public void HideAndClear()
     {
         StopLingering();
+        inputTimer.Stop();
+        presses.Clear();
+        lastKeyTick = long.MinValue;
         pages.Children.Clear();
         lastPage = null;
         if (IsVisible)
@@ -226,20 +266,65 @@ public sealed class OverlayWindow : Window
     /// <summary>Stops the state in which the window stays after the game dialog closed, and lets clicks through again.</summary>
     private void StopLingering()
     {
-        clickTimer.Stop();
+        lingering = false;
         SetClickThrough(true);
     }
 
-    private void CheckClickOutside()
+    /// <summary>Returns true when a movement key was down, or a mouse button went down outside the dialog, after a time.</summary>
+    private bool MovedSince(long tick, Int32Rect dialog)
     {
-        bool down = AnyButtonDown();
-        // Only the change from up to down is a press. A button that the user holds does not hide the window again.
-        if (down && !buttonWasDown && !CursorInside())
+        if (lastKeyTick > tick)
         {
-            HideAndClear();
+            return true;
+        }
+
+        // A press on the dialog, for example on its Continue button, closes the dialog but does not move the character.
+        return presses.Any(press => press.Tick > tick && !Contains(dialog, press.X, press.Y));
+    }
+
+    private static bool Contains(Int32Rect area, int x, int y)
+    {
+        return x >= area.X && x < area.X + area.Width && y >= area.Y && y < area.Y + area.Height;
+    }
+
+    private void CheckInput()
+    {
+        long now = Environment.TickCount64;
+        bool keyDown = AnyMovementKeyDown();
+        if (keyDown)
+        {
+            lastKeyTick = now;
+        }
+
+        bool down = AnyButtonDown();
+        // Only the change from up to down is a press.
+        bool pressOutsideDialog = false;
+        if (down && !buttonWasDown && GetCursorPos(out POINT cursor))
+        {
+            presses.Add((now, cursor.X, cursor.Y));
+            presses.RemoveAll(press => now - press.Tick > PressMemoryMilliseconds);
+            pressOutsideDialog = !Contains(dialogArea, cursor.X, cursor.Y);
         }
 
         buttonWasDown = down;
+
+        if (lingering)
+        {
+            // After the game dialog closed, each movement hides the window: a movement key, or a mouse button down outside the window.
+            // A held button counts too, because click-to-move keeps the button down while the character walks.
+            if (keyDown || (down && !CursorInside()))
+            {
+                HideAndClear();
+            }
+        }
+        else if (IsVisible && (keyDown || pressOutsideDialog))
+        {
+            // While the app still sees the dialog, a movement hides the window too: in the game, moving closes the dialog.
+            // The window lets clicks through here, so a click on it reaches the game and counts like any other click.
+            string? page = lastPage;
+            HideAndClear();
+            dismissedPage = page;
+        }
     }
 
     private bool CursorInside()
@@ -269,6 +354,15 @@ public sealed class OverlayWindow : Window
             || (GetAsyncKeyState(VkMiddleButton) & 0x8000) != 0;
     }
 
+    /// <summary>Returns true when W, A, S, or D is down, the movement keys of the game with WASD control.</summary>
+    private static bool AnyMovementKeyDown()
+    {
+        return (GetAsyncKeyState(VkW) & 0x8000) != 0
+            || (GetAsyncKeyState(VkA) & 0x8000) != 0
+            || (GetAsyncKeyState(VkS) & 0x8000) != 0
+            || (GetAsyncKeyState(VkD) & 0x8000) != 0;
+    }
+
     // GWL_EXSTYLE, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE, WDA_EXCLUDEFROMCAPTURE, VK_LBUTTON, VK_RBUTTON,
     // and VK_MBUTTON from the Windows headers. WDA_EXCLUDEFROMCAPTURE needs Windows 10 version 2004 or later.
     private const int GwlExStyle = -20;
@@ -279,6 +373,12 @@ public sealed class OverlayWindow : Window
     private const int VkLeftButton = 0x01;
     private const int VkRightButton = 0x02;
     private const int VkMiddleButton = 0x04;
+    // The movement keys of the game with WASD control. They are fixed, not a setting.
+    // The virtual-key codes of the letter keys are their uppercase ASCII codes.
+    private const int VkW = 'W';
+    private const int VkA = 'A';
+    private const int VkS = 'S';
+    private const int VkD = 'D';
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT

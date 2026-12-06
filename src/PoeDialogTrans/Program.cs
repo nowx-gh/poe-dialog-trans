@@ -299,10 +299,15 @@ internal static class Program
         bool fixedPlace = false;
         int misses = 0;
         Frame? lastFrame = null;
+        // The time of the last capture that showed the dialog, and the screen area of the dialog with its Continue button.
+        // The overlay needs both to tell a movement after the dialog closed from the click that closed it.
+        long lastSeenTick = 0;
+        Int32Rect dialogArea = default;
 
         while (!stop.IsCancellationRequested)
         {
             Frame? frame = anyWindow ? await capture.CapturePrimaryScreenAsync() : await capture.CaptureGameWindowAsync();
+            long captureTick = Environment.TickCount64;
             // Windows writes no new picture when the window did not change. The capture then returns the same Frame object, and the search is skipped.
             bool unchanged = frame is not null && ReferenceEquals(frame, lastFrame);
             lastFrame = frame;
@@ -321,6 +326,10 @@ internal static class Program
             else if (frame is not null && text.Length > 0)
             {
                 misses = 0;
+                lastSeenTick = captureTick;
+                // The Continue button can be below the detected region, so the area reaches half a region height lower.
+                dialogArea = new Int32Rect(
+                    frame.OriginX + region.Left, frame.OriginY + region.Top, region.Width, region.Height + region.Height / 2);
                 // The same page stays on the screen for many captures. The table search and the overlay run one time for each page.
                 if (text != lastText)
                 {
@@ -353,19 +362,20 @@ internal static class Program
                         }
 
                         string translation = match.For(female);
+                        Int32Rect area = dialogArea;
                         if (fixedPlace)
                         {
                             (int x, int bottom, int width, int maxHeight) = PlaceFixed(frame);
                             double fontPixels = frame.Height / FixedFontHeightDivisor;
                             await overlay.Dispatcher.InvokeAsync(
-                                () => overlay.ShowPage(translation, x, bottom, width, fontPixels, maxHeight, growUp: true));
+                                () => overlay.ShowPage(translation, x, bottom, width, fontPixels, maxHeight, growUp: true, dialog: area));
                         }
                         else
                         {
                             (int x, int y, int width, int maxHeight) = Place(frame, region);
                             double fontPixels = region.Width / FontWidthDivisor;
                             await overlay.Dispatcher.InvokeAsync(
-                                () => overlay.ShowPage(translation, x, y, width, fontPixels, maxHeight));
+                                () => overlay.ShowPage(translation, x, y, width, fontPixels, maxHeight, dialog: area));
                         }
                     }
                 }
@@ -375,7 +385,9 @@ internal static class Program
                 lastText = null;
                 lastTranslation = null;
                 fixedPlace = false;
-                await overlay.Dispatcher.InvokeAsync(overlay.DialogClosed);
+                long seen = lastSeenTick;
+                Int32Rect area = dialogArea;
+                await overlay.Dispatcher.InvokeAsync(() => overlay.DialogClosed(seen, area));
                 AppLog.Write($"[{DateTime.Now:HH:mm:ss}] (dialog closed)");
             }
 

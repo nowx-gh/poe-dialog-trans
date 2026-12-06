@@ -36,7 +36,8 @@ By default, the window does these things:
 - It collects the pages of a dialog, with the newest page at the bottom.
 - It stays open after the game dialog closes, so you can read to the end.
 - It lets you scroll back with the mouse wheel after the game dialog closes, while the pointer is on the window.
-- It closes when you click outside it.
+- It closes when your character moves: when you press W, A, S, or D, or click in the game outside the window.
+- It stays open when you click on the game dialog itself, for example on Continue.
 - It lets all clicks through to the game while the game dialog is open.
 
 The program has no main window.
@@ -60,8 +61,11 @@ The place and the font size do not change until the dialog closes.
 A short scrolling text that is fully visible opens beside the dialog like a normal dialog.
 If the visible part fits two different texts almost equally well, no window opens.
 
-The program only reads the screen.
+The program reads the screen.
 It does not read the memory of the game, does not change game files, and sends no keys or clicks to the game.
+To notice that your character moves, it also reads if W, A, S, D, and the mouse buttons are down.
+It installs no keyboard hook or mouse hook.
+It stores only the time of the last movement key, and the time and position of mouse presses for up to 10 seconds.
 It does not store or send the content of your screen.
 The only network use is one request to the patch server of the game at start, to get the current game version.
 
@@ -133,7 +137,7 @@ To change the settings, right-click the tray icon, and then click **Settings…*
 | --- | --- | --- |
 | **Translate to** | German | The language of the translation. |
 | **Your character** | Male | Some languages address your character in a male or a female form. The window shows the form that you select. |
-| **Close the translation together with the game dialog** | off | When on, the window closes as soon as the game dialog closes. |
+| **Close the translation together with the game dialog** | off | When on, the window closes as soon as the game dialog closes. When off, it stays until your character moves. |
 | **Keep earlier pages of a dialog and allow scrolling back** | on | When off, the window shows only the current page. |
 | **Start automatically after login** | on | Windows starts the program after you log in. |
 
@@ -204,6 +208,7 @@ The program has these limits:
 - A scrolling text shows no translation while fewer than 40 characters of it are visible.
 - The fixed place and the size of scrolling texts are tested only on a screen of 3840 by 2160 pixels.
 - Some English lines have more than one translation, different for each person that the NPC speaks to. The window shows the first one. The setting **Your character** does not change that.
+- The movement keys are fixed to W, A, S, and D. They are not a setting.
 - The program does not include the font of the game. If your PC has the free font Fontin, the window uses it. You can download [Fontin](https://www.exljbris.com/fontin.html).
 
 ## Disclaimer
