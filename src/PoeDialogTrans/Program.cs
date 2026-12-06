@@ -27,6 +27,16 @@ internal static class Program
     private const double FontWidthDivisor = 37.0;
     // The overlay is at most this many times as high as the dialog. Longer text scrolls.
     private const int MaxHeightFactor = 2;
+    // A text that scrolls, for example a proclamation, has a fixed place and size, as shares of the game window.
+    // In dark scenes the detected dialog area leaks into the dark background, so its width changes at each capture.
+    // A place and a font size that follow that width jump. The bottom edge is above the skill bar. The window grows upward.
+    private const double FixedWidthShare = 0.28;
+    private const double FixedRightMarginShare = 0.02;
+    private const double FixedBottomShare = 0.85;
+    private const double FixedMaxHeightShare = 0.35;
+    // The font size of the fixed place is the height of the game window divided by this value.
+    // At a height of 2160 pixels it gives 33 pixels, the size of a dialog that is about 1210 pixels wide.
+    private const double FixedFontHeightDivisor = 66.0;
 
     /// <summary>Runs one screenshot check when the arguments contain <c>--image</c>. If not, runs the tray app until the user exits.</summary>
     /// <param name="args">The command-line arguments.</param>
@@ -274,6 +284,9 @@ internal static class Program
     {
         var capture = new ScreenCapture();
         string? lastText = null;
+        string? lastTranslation = null;
+        // True from the first part match of a dialog until the dialog closes. A later full match of the same dialog must not move the window back.
+        bool fixedPlace = false;
         int misses = 0;
 
         while (!stop.IsCancellationRequested)
@@ -297,9 +310,15 @@ internal static class Program
                     DialogueTable table = currentTable();
                     bool female = femaleCharacter();
                     DialogueMatch? match = table.Find(text);
-                    AppLog.Write();
-                    AppLog.Write($"[{DateTime.Now:HH:mm:ss}] EN: {text}");
-                    AppLog.Write(Describe(table, match, female));
+                    // A text that scrolls gives a new text at each capture, but the same page.
+                    // The log shows the page one time. The check compares the translation, not the ID, because all pages of a dialog share one ID.
+                    if (match is null || match.Translation != lastTranslation)
+                    {
+                        AppLog.Write();
+                        AppLog.Write($"[{DateTime.Now:HH:mm:ss}] EN: {text}");
+                        AppLog.Write(Describe(table, match, female));
+                        lastTranslation = match?.Translation ?? lastTranslation;
+                    }
 
                     if (match is null)
                     {
@@ -307,17 +326,37 @@ internal static class Program
                     }
                     else
                     {
-                        (int x, int y, int width, int maxHeight) = Place(frame, region);
-                        double fontPixels = region.Width / FontWidthDivisor;
+                        if (match.Partial && !fixedPlace)
+                        {
+                            fixedPlace = true;
+                            // A page shown beside the dialog has another font size, so the window starts empty.
+                            // A scrolling text practically never fits the panel, so it matches as a part.
+                            await overlay.Dispatcher.InvokeAsync(overlay.HideAndClear);
+                        }
+
                         string translation = match.For(female);
-                        await overlay.Dispatcher.InvokeAsync(
-                            () => overlay.ShowPage(translation, x, y, width, fontPixels, maxHeight));
+                        if (fixedPlace)
+                        {
+                            (int x, int bottom, int width, int maxHeight) = PlaceFixed(frame);
+                            double fontPixels = frame.Height / FixedFontHeightDivisor;
+                            await overlay.Dispatcher.InvokeAsync(
+                                () => overlay.ShowPage(translation, x, bottom, width, fontPixels, maxHeight, growUp: true));
+                        }
+                        else
+                        {
+                            (int x, int y, int width, int maxHeight) = Place(frame, region);
+                            double fontPixels = region.Width / FontWidthDivisor;
+                            await overlay.Dispatcher.InvokeAsync(
+                                () => overlay.ShowPage(translation, x, y, width, fontPixels, maxHeight));
+                        }
                     }
                 }
             }
             else if (lastText is not null && ++misses >= MissesBeforeHide)
             {
                 lastText = null;
+                lastTranslation = null;
+                fixedPlace = false;
                 await overlay.Dispatcher.InvokeAsync(overlay.DialogClosed);
                 AppLog.Write($"[{DateTime.Now:HH:mm:ss}] (dialog closed)");
             }
@@ -355,12 +394,23 @@ internal static class Program
         return (frame.OriginX + x, frame.OriginY + y, width, maxHeight);
     }
 
+    /// <summary>Calculates the fixed place of the overlay at the bottom right of the game window, for a text that scrolls.</summary>
+    /// <returns>The left edge, the bottom edge, the width, and the largest height of the overlay, in screen pixels. The place does not depend on the detected dialog area.</returns>
+    private static (int X, int Bottom, int Width, int MaxHeight) PlaceFixed(Frame frame)
+    {
+        int width = (int)(frame.Width * FixedWidthShare);
+        int x = frame.Width - (int)(frame.Width * FixedRightMarginShare) - width;
+        int bottom = (int)(frame.Height * FixedBottomShare);
+        int maxHeight = (int)(frame.Height * FixedMaxHeightShare);
+        return (frame.OriginX + x, frame.OriginY + bottom, width, maxHeight);
+    }
+
     private static string Describe(DialogueTable table, DialogueMatch? match, bool female)
     {
         string label = table.Target.ToUpperInvariant();
         return match is null
             ? $"{label}: (no match)"
-            : $"{label}: {match.For(female)}  [{match.Id}, {match.Score:P0}]";
+            : $"{label}: {match.For(female)}  [{match.Id}, {match.Score:P0}{(match.Partial ? ", part" : "")}]";
     }
 
     private static void ApplyAutostart(bool enabled)

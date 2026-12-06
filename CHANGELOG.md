@@ -6,6 +6,8 @@ This file lists all notable changes to poe-dialog-trans, newest first.
 
 ### Added
 
+- Texts that scroll while the narrator reads them, for example proclamations at points of interest, now get a translation. The window shows the whole translated text.
+- The translation of such a scrolling text appears at a fixed place at the bottom right of the screen, with a fixed size. The window does not jump between the right of the dialog and the place below it.
 - You can choose in the settings dialog if your character is male or female. In German, French, Spanish, Russian, and Portuguese, the translation window then shows the matching form of each line.
 
 ### Changed

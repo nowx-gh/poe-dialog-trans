@@ -107,11 +107,12 @@ public sealed class OverlayWindow : Window
     /// <summary>Shows one page of translation and moves the window to a screen position.</summary>
     /// <param name="text">The translation of the page.</param>
     /// <param name="screenX">The left edge of the window, in screen pixels.</param>
-    /// <param name="screenY">The top edge of the window, in screen pixels.</param>
+    /// <param name="screenY">The top edge of the window, in screen pixels. If <paramref name="growUp"/> is true, the bottom edge.</param>
     /// <param name="width">The width of the window, in screen pixels.</param>
     /// <param name="fontPixels">The font size, in screen pixels.</param>
     /// <param name="maxHeight">The largest height of the window, in screen pixels. Longer text scrolls.</param>
-    public void ShowPage(string text, int screenX, int screenY, int width, double fontPixels, int maxHeight)
+    /// <param name="growUp">True to keep the bottom edge at <paramref name="screenY"/>. A longer text then moves the top edge up.</param>
+    public void ShowPage(string text, int screenX, int screenY, int width, double fontPixels, int maxHeight, bool growUp = false)
     {
         StopLingering();
 
@@ -153,8 +154,18 @@ public sealed class OverlayWindow : Window
         scroller.MaxHeight = Math.Max(fontSize * 3, maxHeight / scale - 2 * padding - 4);
 
         Left = screenX / scale;
-        Top = screenY / scale;
         Width = width / scale;
+        if (growUp)
+        {
+            // A hidden window has no layout, so the panel is measured before the first Show.
+            // The window has no frame, so its height is the height of the panel.
+            panel.Measure(new Size(Width, double.PositiveInfinity));
+            Top = (screenY / scale) - panel.DesiredSize.Height;
+        }
+        else
+        {
+            Top = screenY / scale;
+        }
 
         if (!IsVisible)
         {
@@ -162,6 +173,11 @@ public sealed class OverlayWindow : Window
         }
 
         UpdateLayout();
+        if (growUp)
+        {
+            Top = (screenY / scale) - ActualHeight;
+        }
+
         scroller.ScrollToEnd();
     }
 

@@ -11,14 +11,14 @@ any other language the game ships.
 
 ## Status
 
-Phase 01 is done: all slices, 01a to 01f, are done in code.
+Phase 01 is done: all slices, 01a to 01g, are done in code.
 
 - **01a — done:** captures the screen, finds an open lore dialog and reads
   its text. The user confirmed recognition works in the running game.
 - **01b — done:** `tools/dialogue/build.mjs` builds the English/German
   dialogue table; the app matches recognised text against it. The exact
-  match is verified; the fuzzy path has never been exercised, because OCR
-  has been error-free on every sample so far.
+  match is verified; the fuzzy path matched the cut-off tomb text once and
+  the random trials of 01g exercise it.
 - **01c — done:** the overlay window beside the dialog. The user has seen it
   working in the game.
 - **01d — done:** `config.yaml`, tray icon with a settings dialog, the
@@ -34,6 +34,12 @@ Phase 01 is done: all slices, 01a to 01f, are done in code.
   notice for older tables. Not seen in the game yet: the "Your character"
   drop-down, the female form in the overlay, and the old-table notice. The
   user saw only the new exe start and the settings dialog open.
+- **01g — done in code:** partial matching for scrolling texts, and a fixed
+  place for them. The user saw partial matching in the game: the Proclamation
+  got its translation. They reported a font much bigger than with character
+  dialogs and a window that jumped between right of the dialog and below it.
+  That led to the fixed place (see Overlay). The fixed place is not seen in
+  the game yet.
 - Version 0.1.0 is released: `CHANGELOG.md` carries the heading
   `v0.1.0 — 2026-11-29`. The user tags and pushes.
 - The folder is a git repository. The sources were imported in one commit,
@@ -85,7 +91,9 @@ Phase 01 is done: all slices, 01a to 01f, are done in code.
   The second check is `samples/dialog-finn-dark.png` (a dark scene). It must
   read the Finn text with an exact match. The third check is
   `samples/dialog-finn-tomb.png` (a dark scene). It must match the Finn
-  "wooden tomb" text exactly. When the language has a different female form,
+  "wooden tomb" text exactly. The fourth check is `samples/poi-proclamation.png`
+  (a point-of-interest sign). It must match `IronCountStory3Glyph` as a part,
+  with the mark `part` in the log line. When the language has a different female form,
   the run prints it as a second line, `<CODE> (female): ...`.
 - Watch the game: `dotnet run --project src/PoeDialogTrans`
   (add `-- --any-window` to watch the primary screen whatever is in front).
@@ -125,7 +133,22 @@ Phase 01 is done: all slices, 01a to 01f, are done in code.
 ## Overlay
 
 - Shown to the right of the dialog when there is room for at least 40% of
-  the dialog's width, otherwise below it.
+  the dialog's width, otherwise below it. This holds for dialogs that match
+  as a whole page.
+- Fixed place for a partial match (`match.Partial`, scrolling texts such as a
+  Proclamation). In dark scenes the detected dialog area leaks sideways into
+  the background, so its width changes at each capture, and the placement and
+  the font size (dialog width / 37) follow it. `PlaceFixed` therefore uses
+  shares of the game window: width 28%, right margin 2%, bottom edge at 85%
+  of the height (above the skill bar), largest height 35%. The font size is
+  the game window height / 66 (33 px at 2160 px height). The window grows
+  upward: `OverlayWindow.ShowPage(..., growUp: true)` keeps the bottom edge at
+  the given y.
+- The switch is sticky. A dialog goes to the fixed place at its first partial
+  match and stays there until it closes (`fixedPlace` in `Program.cs`). At
+  the switch the window is cleared once, because a page shown beside the
+  dialog has another font size. A short scrolling text that fits the panel
+  matches as a whole page and shows beside the dialog.
 - Click-through, never activated, hidden from the task bar, and excluded
   from screen capture so the app does not read its own window. Its
   background is deliberately lighter than the detector's "border line"
@@ -208,6 +231,23 @@ The project targets .NET 10 and needs the .NET 10 SDK. An override of
 - Translation is a lookup, not machine translation: the recognised English
   text is fuzzy-matched against the game's own dialogue table and the
   official German text of the same row is shown.
+- Part search (`DialogueTable.FindPart`): points of interest such as a
+  "Proclamation" sign open the same dialog panel, but their text scrolls, so
+  the app sees only part of a page. `Find` tries the exact match, then the
+  whole-page comparison, then `FindPart`. Limits, chosen with the trials
+  below: the key needs at least 40 characters (`MinPartLength`); only the 24
+  pages with the most different words of the text are compared
+  (`PartCandidateCount`); the score is 1 minus the edit distance to the best
+  part of the page (free start and end) divided by the key length, and must
+  be at least 0.8 (`MinPartScore`). Margin rule: no match when a page with
+  another translation scores within 0.05 of the best (`PartMarginMin`),
+  because a wrong translation is worse than none. The match has
+  `Partial = true`, the overlay shows the whole page, and the log line ends
+  with `, part`. The watcher logs only when the translation differs from the
+  last logged one (not the row ID, all pages of a dialog share one), and
+  forgets it when the dialog closes. Measured on the German table, 1000
+  random windows each: 45 characters with 4% errors matched 92.4%, no wrong
+  translation; 0 of 1000 shuffled texts matched; 3 ms to 11 ms per search.
 - The dialogue table is **generated locally by each user** from their own
   game files with an offline tool in this repo. Extracted dialogue text is
   never committed.

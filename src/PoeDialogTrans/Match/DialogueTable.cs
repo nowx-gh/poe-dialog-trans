@@ -9,7 +9,8 @@ namespace PoeDialogTrans.Match;
 /// <param name="Translation">The official text of the page in the target language, in the form for a male character.</param>
 /// <param name="FemaleTranslation">The same text in the form for a female character. It equals <paramref name="Translation"/> when the language has one form only.</param>
 /// <param name="Score">The similarity from 0 to 1. An exact match has 1.</param>
-public sealed record DialogueMatch(string Id, string Translation, string FemaleTranslation, double Score)
+/// <param name="Partial">True when the text matched a part of the page, for example a text that scrolls while the narrator reads it.</param>
+public sealed record DialogueMatch(string Id, string Translation, string FemaleTranslation, double Score, bool Partial = false)
 {
     /// <summary>Returns the translation in the form for a female or a male character.</summary>
     public string For(bool female)
@@ -28,6 +29,16 @@ public sealed class DialogueTable
     private const int CandidateCount = 12;
     // A key with fewer characters gets no page in the table and no match.
     private const int MinKeyLength = 3;
+    // The four limits of the part search were chosen and checked with trials on the German table.
+    // The trials used random parts of real pages with simulated recognition errors.
+    // A text with fewer characters in its key can occur in many pages, so it gets no part match.
+    private const int MinPartLength = 40;
+    // The lowest similarity that is a part match. The similarity is 1 minus the edit distance to the best part of the page, divided by the key length of the text.
+    private const double MinPartScore = 0.8;
+    // A part matches only if no page with another translation has a score within this distance of the best score.
+    private const double PartMarginMin = 0.05;
+    // The part search calculates the edit distance only for this many pages: those with the most different words of the text.
+    private const int PartCandidateCount = 24;
 
     /// <summary>The newest version of the table file. <c>build.mjs</c> writes it. A file with no version has version 1.</summary>
     public const int CurrentFormat = 2;
@@ -144,10 +155,12 @@ public sealed class DialogueTable
 
     /// <summary>Finds the page that matches a text from the text recognition.</summary>
     /// <param name="text">The English text of one dialog page.</param>
-    /// <returns>The best page, or null when no page has a similarity of MinScore or more.</returns>
+    /// <returns>The best page, or null when neither the full page nor a part of a page is similar enough.</returns>
     /// <remarks>
     /// An exact match of the normalized text has the score 1.
     /// If there is no exact match, the method compares the text with the pages that share the most words with it.
+    /// If no full page is similar enough, the method looks for a page that contains the text as a part.
+    /// The recognition can read only a part of a page, because a text that scrolls shows only some of its lines.
     /// </remarks>
     public DialogueMatch? Find(string text)
     {
@@ -194,7 +207,39 @@ public sealed class DialogueTable
             }
         }
 
-        return best;
+        return best ?? FindPart(key, shared);
+    }
+
+    /// <summary>Finds the page that contains the text as a part, for example a text that scrolls while the narrator reads it.</summary>
+    /// <param name="key">The normalized text.</param>
+    /// <param name="shared">For each page that has words of the text, the number of different words of the text in that page.</param>
+    /// <returns>The page, or null when the text is too short, no page is similar enough, or two different translations fit almost equally well.</returns>
+    private DialogueMatch? FindPart(string key, Dictionary<int, int> shared)
+    {
+        if (key.Length < MinPartLength)
+        {
+            return null;
+        }
+
+        var scored = shared
+            .OrderByDescending(pair => pair.Value)
+            .Take(PartCandidateCount)
+            .Select(pair => (Page: pages[pair.Key], Score: 1.0 - (double)Distance(key, pages[pair.Key].Key, partOfB: true) / key.Length))
+            .ToList();
+        if (scored.Count == 0)
+        {
+            return null;
+        }
+
+        (Page page, double score) = scored.MaxBy(candidate => candidate.Score);
+        if (score < MinPartScore)
+        {
+            return null;
+        }
+
+        // A part can occur in more than one page. A wrong translation is worse than none, so a close page with another translation gives no match.
+        bool ambiguous = scored.Any(other => other.Page.Translation != page.Translation && other.Score >= score - PartMarginMin);
+        return ambiguous ? null : new DialogueMatch(page.Id, page.Translation, page.FemaleTranslation, score, Partial: true);
     }
 
     /// <summary>Returns the strings of a JSON array.</summary>
@@ -267,13 +312,17 @@ public sealed class DialogueTable
     }
 
     /// <summary>Returns the Levenshtein distance between two strings.</summary>
-    private static int Distance(string a, string b)
+    /// <param name="a">The first string.</param>
+    /// <param name="b">The second string.</param>
+    /// <param name="partOfB">True to return the smallest distance between <paramref name="a"/> and any part of <paramref name="b"/>.</param>
+    private static int Distance(string a, string b, bool partOfB = false)
     {
         int[] previous = new int[b.Length + 1];
         int[] current = new int[b.Length + 1];
+        // For a part, the alignment can start at each position of b, so the first row costs nothing.
         for (int j = 0; j <= b.Length; j++)
         {
-            previous[j] = j;
+            previous[j] = partOfB ? 0 : j;
         }
 
         for (int i = 1; i <= a.Length; i++)
@@ -288,6 +337,7 @@ public sealed class DialogueTable
             (previous, current) = (current, previous);
         }
 
-        return previous[b.Length];
+        // For a part, the alignment can also end at each position of b.
+        return partOfB ? previous.Min() : previous[b.Length];
     }
 }

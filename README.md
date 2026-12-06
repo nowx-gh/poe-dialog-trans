@@ -44,7 +44,7 @@ It shows an icon with the letter D in the system tray.
 Right-click the icon to open a menu with these items:
 
 - **Settings…** opens the settings. A double-click on the icon does the same.
-- **Log…** opens the log, which shows the English text, the translation, and the match score of each dialog page since the program started.
+- **Log…** opens the log, which shows the English text, the translation, and the match score of each dialog page since the program started. The word `part` after the score marks a text that matched by its visible part.
 - **Exit** stops the program.
 
 The program does three steps:
@@ -52,6 +52,13 @@ The program does three steps:
 1. A few times each second, it takes a picture of the game window and looks for an open lore dialog.
 2. It reads the English text from the picture with the text recognition of Windows.
 3. It finds that text in the dialogue data of the game and shows the official translation of the same line.
+
+Some texts, for example a proclamation at a point of interest, scroll up while the narrator reads them.
+The program finds such a text by its visible part, and the window shows the whole translated text.
+The window then opens at a fixed place at the bottom right of the screen, above the skill bar, and grows upward.
+The place and the font size do not change until the dialog closes.
+A short scrolling text that is fully visible opens beside the dialog like a normal dialog.
+If the visible part fits two different texts almost equally well, no window opens.
 
 The program only reads the screen.
 It does not read the memory of the game, does not change game files, and sends no keys or clicks to the game.
@@ -194,6 +201,8 @@ The program has these limits:
 - HDR and other screen resolutions than that of the test PC are not tested.
 - The log window, the autostart value in the registry, and translations in non-Latin scripts are not tested.
 - Text that is not in the dialogue data of the game shows no translation.
+- A scrolling text shows no translation while fewer than 40 characters of it are visible.
+- The fixed place of scrolling texts is not tested in the game. The numbers for the place and the size come from a screen of 3840 by 2160 pixels.
 - Some English lines have more than one translation, different for each person that the NPC speaks to. The window shows the first one. The setting **Your character** does not change that.
 - The program does not include the font of the game. If your PC has the free font Fontin, the window uses it. You can download [Fontin](https://www.exljbris.com/fontin.html).
 
