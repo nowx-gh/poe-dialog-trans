@@ -34,6 +34,16 @@ const TABLES = ['NPCTextAudio', 'NPCTalkDialogueTextAudio'];
 const PATCH_HOST = 'patch.pathofexile2.com';
 const PATCH_PORT = 13060;
 const APP_FOLDER = 'poe-dialog-trans';
+// The version of the table file. The app shows a hint when a table has an older version.
+// Version 2 stores the male form under the language code and the female form under the key female.
+const TABLE_FORMAT = 2;
+// The game text gives some lines in two forms: <if:MS>{form for a male character}<elif:FS>{form for a female character}.
+// MS and FS are the conditions for the gender of the player character.
+const MALE = 'MS';
+const FEMALE = 'FS';
+const BRANCH = /<(?:if|elif):([A-Z]+)>\{/g;
+// The conditions that resolveBranches does not know, for the warning at the end of the run.
+const unknownBranches = new Set();
 
 const toolDir = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.resolve(toolDir, '..', '..', 'data');
@@ -84,7 +94,7 @@ for (const target of targets) {
   const { entries, pageMismatches } = buildEntries(target);
   const fileName = `dialogue.en-${target}.json`;
   const outFile = path.join(dataDir, fileName);
-  fs.writeFileSync(outFile, JSON.stringify({ patch, source: 'en', target, entries }));
+  fs.writeFileSync(outFile, JSON.stringify({ format: TABLE_FORMAT, patch, source: 'en', target, entries }));
   console.log(`${TARGETS[target]}: ${entries.length} entries (${pageMismatches} paged differently) -> ${outFile}`);
 
   if (installDir) {
@@ -95,6 +105,10 @@ for (const target of targets) {
 
 if (installDir) {
   console.log(`Installed to ${installDir}`);
+}
+
+if (unknownBranches.size > 0) {
+  console.warn(`Unknown branch conditions, kept as plain text: ${[...unknownBranches].join(', ')}`);
 }
 
 // Returns the entries for one target language, and the number of texts with a different page count in the two languages.
@@ -122,27 +136,43 @@ function buildEntries(target) {
         continue;
       }
 
-      const en = pages(row.Text);
-      let translatedPages = pages(other.Text);
-      if (en.length === 0 || translatedPages.length === 0) {
+      // Resolve the branches before the split into pages, because a page break can be inside a branch.
+      const en = pages(resolveBranches(row.Text, MALE));
+      let male = pages(resolveBranches(other.Text, MALE));
+      let female = pages(resolveBranches(other.Text, FEMALE));
+      if (en.length === 0 || male.length === 0) {
         continue;
+      }
+
+      if (female.length === 0) {
+        female = male;
       }
 
       // Page N in English maps to page N of the translation.
       // When the page counts differ, the full translation becomes one page.
-      if (translatedPages.length !== en.length) {
+      if (male.length !== en.length) {
         pageMismatches++;
-        translatedPages = [translatedPages.join(' ')];
+        male = [male.join(' ')];
       }
 
-      // Skip a row that has the same English pages and the same translated pages as a row before it.
-      const key = en.join('\u0001') + '\u0002' + translatedPages.join('\u0001');
+      if (female.length !== en.length) {
+        female = [female.join(' ')];
+      }
+
+      const entry = { id: row.Id, en, [target]: male };
+      // The female form is stored only when it differs from the male form.
+      if (female.join('\u0001') !== male.join('\u0001')) {
+        entry.female = female;
+      }
+
+      // Skip a row that has the same English pages, the same male pages, and the same female pages as a row before it.
+      const key = [en, male, female].map(list => list.join('\u0001')).join('\u0002');
       if (seen.has(key)) {
         continue;
       }
 
       seen.add(key);
-      entries.push({ id: row.Id, en, [target]: translatedPages });
+      entries.push(entry);
     }
   }
 
@@ -151,6 +181,40 @@ function buildEntries(target) {
 
 function readTable(language, table) {
   return JSON.parse(fs.readFileSync(path.join(exportDir, 'tables', language, `${table}.json`), 'utf8'));
+}
+
+// Keeps the text of the branches for one form (MALE or FEMALE) and deletes the branches for the other form.
+// A branch can contain braces of its own, for example <i>{not}, so the loop counts the depth of the braces.
+// A branch with an unknown condition keeps its text, and the condition goes to the warning.
+function resolveBranches(text, keep) {
+  let result = '';
+  let position = 0;
+  BRANCH.lastIndex = 0;
+  for (let match = BRANCH.exec(text); match !== null; match = BRANCH.exec(text)) {
+    result += text.slice(position, match.index);
+    const start = BRANCH.lastIndex;
+    let end = start;
+    for (let depth = 1; end < text.length; end++) {
+      if (text[end] === '{') {
+        depth++;
+      } else if (text[end] === '}' && --depth === 0) {
+        break;
+      }
+    }
+
+    const condition = match[1];
+    if (condition !== MALE && condition !== FEMALE) {
+      unknownBranches.add(condition);
+      result += text.slice(start, end);
+    } else if (condition === keep) {
+      result += text.slice(start, end);
+    }
+
+    position = end + 1;
+    BRANCH.lastIndex = position;
+  }
+
+  return result + text.slice(position);
 }
 
 // Splits a text into pages. <continue> is the page break in the game text, in each language.

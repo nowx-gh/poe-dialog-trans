@@ -5,7 +5,7 @@ using PoeDialogTrans.Config;
 
 namespace PoeDialogTrans.Settings;
 
-/// <summary>The dialog box for the four settings, which the user opens from the tray icon.</summary>
+/// <summary>The dialog box for the five settings, which the user opens from the tray icon.</summary>
 /// <remarks>The dialog box does not write the config file. The caller saves <see cref="Result"/>.</remarks>
 public sealed class SettingsWindow : Window
 {
@@ -15,6 +15,7 @@ public sealed class SettingsWindow : Window
     private static readonly Brush NoteBrush = new SolidColorBrush(Color.FromRgb(0x8C, 0x84, 0x6C));
 
     private readonly ComboBox language;
+    private readonly ComboBox character;
     private readonly CheckBox autoClose;
     private readonly CheckBox scrollable;
     private readonly CheckBox autostart;
@@ -33,15 +34,8 @@ public sealed class SettingsWindow : Window
         Topmost = true;
         Result = config;
 
-        language = new ComboBox { MinWidth = 180, HorizontalAlignment = HorizontalAlignment.Left };
-        foreach ((string code, string name) in AppConfig.Languages)
-        {
-            language.Items.Add(new ComboBoxItem { Content = name, Tag = code });
-            if (code == config.Language)
-            {
-                language.SelectedIndex = language.Items.Count - 1;
-            }
-        }
+        language = Choice(AppConfig.Languages, config.Language);
+        character = Choice(AppConfig.Characters, config.Character);
 
         autoClose = new CheckBox
         {
@@ -77,6 +71,7 @@ public sealed class SettingsWindow : Window
             Result = new AppConfig
             {
                 Language = (language.SelectedItem as ComboBoxItem)?.Tag as string ?? config.Language,
+                Character = (character.SelectedItem as ComboBoxItem)?.Tag as string ?? config.Character,
                 AutoClose = autoClose.IsChecked == true,
                 Scrollable = scrollable.IsChecked == true,
                 Autostart = autostart.IsChecked == true,
@@ -96,6 +91,9 @@ public sealed class SettingsWindow : Window
         var layout = new StackPanel { Margin = new Thickness(24) };
         layout.Children.Add(new TextBlock { Text = "Translate to", Margin = new Thickness(0, 0, 0, 6) });
         layout.Children.Add(language);
+        layout.Children.Add(new TextBlock { Text = "Your character", Margin = new Thickness(0, 18, 0, 6) });
+        layout.Children.Add(character);
+        layout.Children.Add(Note("Some languages address your character as a man or a woman."));
         layout.Children.Add(Spaced(autoClose, 22));
         layout.Children.Add(Note("When off, the translation stays until you click somewhere else."));
         layout.Children.Add(Spaced(scrollable, 18));
@@ -107,6 +105,22 @@ public sealed class SettingsWindow : Window
 
     /// <summary>The settings to use: the selection of the user after Save, or the settings from the constructor after Cancel.</summary>
     public AppConfig Result { get; private set; }
+
+    /// <summary>Makes a drop-down list of the values, with the current value selected.</summary>
+    private static ComboBox Choice(IReadOnlyList<(string Code, string Name)> values, string current)
+    {
+        var box = new ComboBox { MinWidth = 180, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach ((string code, string name) in values)
+        {
+            box.Items.Add(new ComboBoxItem { Content = name, Tag = code });
+            if (code == current)
+            {
+                box.SelectedIndex = box.Items.Count - 1;
+            }
+        }
+
+        return box;
+    }
 
     private static FrameworkElement Spaced(FrameworkElement element, double top)
     {

@@ -113,6 +113,11 @@ New dialogs and changed dialogs show no translation.
 Directly after a large patch, the download can fail for a day, until the community data that it uses is current.
 If the download fails, try again later.
 
+After you update the program, run `update-dialogue.cmd` once.
+A dialogue table from an older version of the program shows some lines twice, in the male and in the female form.
+In that case, the program shows a notice at start.
+Run `update-dialogue.cmd`, and then start the program again.
+
 ## Configuration
 
 To change the settings, right-click the tray icon, and then click **Settings…**.
@@ -120,11 +125,12 @@ To change the settings, right-click the tray icon, and then click **Settings…*
 | Setting | Default | Effect |
 | --- | --- | --- |
 | **Translate to** | German | The language of the translation. |
+| **Your character** | Male | Some languages address your character in a male or a female form. The window shows the form that you select. |
 | **Close the translation together with the game dialog** | off | When on, the window closes as soon as the game dialog closes. |
 | **Keep earlier pages of a dialog and allow scrolling back** | on | When off, the window shows only the current page. |
 | **Start automatically after login** | on | Windows starts the program after you log in. |
 
-A new language applies as soon as you click **Save**.
+A new language or a new character applies as soon as you click **Save**.
 If the dialogue texts for that language are missing, the program keeps the old language.
 It then tells you to run `update-dialogue.cmd`.
 
@@ -133,11 +139,13 @@ It creates the file at the first start.
 You can also edit the file:
 
     language: de
+    character: male
     auto_close: false
     scrollable: true
     autostart: true
 
 The value of `language` is one of the codes `fr`, `de`, `ja`, `ko`, `pt`, `ru`, `es`, `th`, and `zh-tw`.
+The value of `character` is `male` or `female`.
 The other three keys are `true` or `false`.
 The program ignores unknown keys and bad values.
 The program reads the file only at start, so start the program again after you edit the file.
@@ -186,7 +194,7 @@ The program has these limits:
 - HDR and other screen resolutions than that of the test PC are not tested.
 - The log window, the autostart value in the registry, and translations in non-Latin scripts are not tested.
 - Text that is not in the dialogue data of the game shows no translation.
-- Some English lines have more than one translation, different for each person that the NPC speaks to. The window shows the first one.
+- Some English lines have more than one translation, different for each person that the NPC speaks to. The window shows the first one. The setting **Your character** does not change that.
 - The program does not include the font of the game. If your PC has the free font Fontin, the window uses it. You can download [Fontin](https://www.exljbris.com/fontin.html).
 
 ## Disclaimer

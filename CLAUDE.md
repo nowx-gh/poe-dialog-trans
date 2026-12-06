@@ -11,7 +11,7 @@ any other language the game ships.
 
 ## Status
 
-Phase 01 is done: all slices, 01a to 01e, are done.
+Phase 01 is done: all slices, 01a to 01f, are done in code.
 
 - **01a — done:** captures the screen, finds an open lore dialog and reads
   its text. The user confirmed recognition works in the running game.
@@ -29,6 +29,11 @@ Phase 01 is done: all slices, 01a to 01e, are done.
   window in place of the console, and autostart after login. Not seen by
   anyone yet: the log window, the autostart entry actually being written,
   and non-Latin scripts in the overlay.
+- **01f — done in code:** male and female forms. The `character` setting, its
+  drop-down in the settings dialog, `"format": 2` tables, and the start-up
+  notice for older tables. Not seen in the game yet: the "Your character"
+  drop-down, the female form in the overlay, and the old-table notice. The
+  user saw only the new exe start and the settings dialog open.
 - Version 0.1.0 is released: `CHANGELOG.md` carries the heading
   `v0.1.0 — 2026-11-29`. The user tags and pushes.
 - The folder is a git repository. The sources were imported in one commit,
@@ -80,7 +85,8 @@ Phase 01 is done: all slices, 01a to 01e, are done.
   The second check is `samples/dialog-finn-dark.png` (a dark scene). It must
   read the Finn text with an exact match. The third check is
   `samples/dialog-finn-tomb.png` (a dark scene). It must match the Finn
-  "wooden tomb" text exactly.
+  "wooden tomb" text exactly. When the language has a different female form,
+  the run prints it as a second line, `<CODE> (female): ...`.
 - Watch the game: `dotnet run --project src/PoeDialogTrans`
   (add `-- --any-window` to watch the primary screen whatever is in front).
 
@@ -94,6 +100,16 @@ Phase 01 is done: all slices, 01a to 01e, are done.
 - `<continue>` in the game text marks a page break, in both languages. The
   table stores texts as pages, so page N in English maps to page N in German.
   Where the page counts differ (40 texts), the whole German text is shown.
+  Texts with different page counts per language: fr 29, de 40, ja 75, ko 15,
+  pt 21, ru 37, es 47, th 32, zh-tw 64.
+- In de, fr, es, ru and pt, many lines come in two forms:
+  `<if:MS>{male character}<elif:FS>{female character}`. `build.mjs` resolves
+  the branches before the page split, because a page break can sit inside a
+  branch (5 Spanish rows). It stores the male form under the language code
+  and the `female` key only when it differs, and warns about an unknown
+  branch condition (none exist now). The file carries `"format": 2`.
+  Entries with a `female` form: de 850, es 1010, fr 1137, ru 1132, pt 527.
+  The other four languages have none.
 - Rows marked `[DNT` (do not translate) and rows without a translation are
   left out. About 670 English pages have more than one German version
   (mostly who is addressed); the first one wins for now.
@@ -131,8 +147,10 @@ Phase 01 is done: all slices, 01a to 01e, are done.
 
 - `config.yaml` is a flat `key: value` file, parsed by hand (no YAML
   package). Keys: `language` (a code from the list above, default `de`),
-  `auto_close` (default `false`), `autostart` (default `true`),
-  `scrollable` (default `true`). Unknown keys and bad values are ignored.
+  `character` (`male` or `female`, case-insensitive, default `male`; written
+  second, after `language`), `auto_close` (default `false`), `autostart`
+  (default `true`), `scrollable` (default `true`). Unknown keys and bad
+  values are ignored.
 - The folder comes from the `USERPROFILE` environment variable. Point it at
   a scratch folder when running the app yourself, so tests do not touch the
   user's real profile.
@@ -145,9 +163,13 @@ Phase 01 is done: all slices, 01a to 01e, are done.
   the app only removes the value if one exists.
 - The tray icon is a WinForms `NotifyIcon` (hence `UseWindowsForms`); its
   picture is drawn at start-up, there is no icon file.
-- A changed language takes effect at once: the new table is loaded when the
-  settings are saved. If that table is missing, the old language is kept and
-  a message says to run `update-dialogue.cmd`.
+- A changed language or character takes effect at once: the new table is
+  loaded when the settings are saved. If that table is missing, the old
+  language is kept and a message says to run `update-dialogue.cmd`. The
+  overlay and the log show the selected form.
+- At the start of the tray app, a table with a format below 2 gives a log
+  line and a tray notification that says to run `update-dialogue.cmd` and
+  restart. The older table still loads.
 - At start-up the app asks the PoE2 patch server for the current version and
   shows a hint when the dialogue table was built from another patch. This
   is the app's only network use; nothing from the screen is sent.

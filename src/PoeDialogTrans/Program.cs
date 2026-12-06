@@ -181,6 +181,13 @@ internal static class Program
 
         AppLog.Write($"Settings: {AppConfig.FilePath}");
         ApplyAutostart(config.Autostart);
+        if (table.Format < DialogueTable.CurrentFormat)
+        {
+            string hint = "The dialogue table is from an older version of the program and shows some lines twice, "
+                + $"in the male and the female form. Run {RebuildCommand} and restart.";
+            AppLog.Write(hint);
+            tray.Notify("Dialogue table is out of date", hint);
+        }
         AppLog.Write(anyWindow
             ? "Watching the primary screen. Exit from the tray icon."
             : "Watching Path of Exile 2 while it is the active window. Exit from the tray icon.");
@@ -205,8 +212,14 @@ internal static class Program
         {
             try
             {
-                // The settings handler replaces the table on the UI thread while this task reads it.
-                await WatchAsync(reader, () => Volatile.Read(ref table), overlay, anyWindow, stop.Token);
+                // The settings handler replaces the table and the settings on the UI thread while this task reads them.
+                await WatchAsync(
+                    reader,
+                    () => Volatile.Read(ref table),
+                    () => Volatile.Read(ref config).FemaleCharacter,
+                    overlay,
+                    anyWindow,
+                    stop.Token);
             }
             finally
             {
@@ -233,18 +246,31 @@ internal static class Program
         string text = await reader.ReadAsync(image, region);
         AppLog.Write($"Dialog at x={region.Left} y={region.Top} size={region.Width}x{region.Height}");
         AppLog.Write($"EN: {text}");
-        AppLog.Write(Describe(table, table.Find(text)));
+        DialogueMatch? match = table.Find(text);
+        AppLog.Write(Describe(table, match, female: false));
+        // The check shows the female form too when the language has a different one.
+        if (match is not null && match.FemaleTranslation != match.Translation)
+        {
+            AppLog.Write($"{table.Target.ToUpperInvariant()} (female): {match.FemaleTranslation}");
+        }
+
         return 0;
     }
 
     /// <summary>Captures the screen until the caller cancels <paramref name="stop"/>, and shows or hides the overlay when the dialog text changes.</summary>
     /// <param name="reader">The text recognition.</param>
     /// <param name="currentTable">Returns the table of the current language at the time of the call.</param>
+    /// <param name="femaleCharacter">Returns true when the current settings select the form for a female character.</param>
     /// <param name="overlay">The translation window. All calls to it go through its dispatcher.</param>
     /// <param name="anyWindow">True to capture the primary screen. False to capture the game window only while it is in front.</param>
     /// <param name="stop">Ends the loop.</param>
     private static async Task WatchAsync(
-        DialogReader reader, Func<DialogueTable> currentTable, OverlayWindow overlay, bool anyWindow, CancellationToken stop)
+        DialogReader reader,
+        Func<DialogueTable> currentTable,
+        Func<bool> femaleCharacter,
+        OverlayWindow overlay,
+        bool anyWindow,
+        CancellationToken stop)
     {
         var capture = new ScreenCapture();
         string? lastText = null;
@@ -269,10 +295,11 @@ internal static class Program
                 {
                     lastText = text;
                     DialogueTable table = currentTable();
+                    bool female = femaleCharacter();
                     DialogueMatch? match = table.Find(text);
                     AppLog.Write();
                     AppLog.Write($"[{DateTime.Now:HH:mm:ss}] EN: {text}");
-                    AppLog.Write(Describe(table, match));
+                    AppLog.Write(Describe(table, match, female));
 
                     if (match is null)
                     {
@@ -282,8 +309,9 @@ internal static class Program
                     {
                         (int x, int y, int width, int maxHeight) = Place(frame, region);
                         double fontPixels = region.Width / FontWidthDivisor;
+                        string translation = match.For(female);
                         await overlay.Dispatcher.InvokeAsync(
-                            () => overlay.ShowPage(match.Translation, x, y, width, fontPixels, maxHeight));
+                            () => overlay.ShowPage(translation, x, y, width, fontPixels, maxHeight));
                     }
                 }
             }
@@ -327,12 +355,12 @@ internal static class Program
         return (frame.OriginX + x, frame.OriginY + y, width, maxHeight);
     }
 
-    private static string Describe(DialogueTable table, DialogueMatch? match)
+    private static string Describe(DialogueTable table, DialogueMatch? match, bool female)
     {
         string label = table.Target.ToUpperInvariant();
         return match is null
             ? $"{label}: (no match)"
-            : $"{label}: {match.Translation}  [{match.Id}, {match.Score:P0}]";
+            : $"{label}: {match.For(female)}  [{match.Id}, {match.Score:P0}]";
     }
 
     private static void ApplyAutostart(bool enabled)

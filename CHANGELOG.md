@@ -4,9 +4,18 @@ This file lists all notable changes to poe-dialog-trans, newest first.
 
 ## Unreleased
 
+### Added
+
+- You can choose in the settings dialog if your character is male or female. In German, French, Spanish, Russian, and Portuguese, the translation window then shows the matching form of each line.
+
+### Changed
+
+- After this update, run `update-dialogue.cmd` once to download the dialogue texts again. At start, the program shows a notice if the texts are from an older version.
+
 ### Fixed
 
 - In some dark scenes, the translation window did not open. The program did not find the dialog, or it read only part of the text. The program now finds the dialog and reads the full text.
+- In German, French, Spanish, Russian, and Portuguese, the window showed many lines twice, in the male form and then in the female form. The window now shows one form.
 
 ## v0.1.0 — 2026-11-29
 

@@ -6,9 +6,17 @@ namespace PoeDialogTrans.Match;
 
 /// <summary>The result of a search in the dialogue table.</summary>
 /// <param name="Id">The ID of the row in the game data.</param>
-/// <param name="Translation">The official text of the page in the target language.</param>
+/// <param name="Translation">The official text of the page in the target language, in the form for a male character.</param>
+/// <param name="FemaleTranslation">The same text in the form for a female character. It equals <paramref name="Translation"/> when the language has one form only.</param>
 /// <param name="Score">The similarity from 0 to 1. An exact match has 1.</param>
-public sealed record DialogueMatch(string Id, string Translation, double Score);
+public sealed record DialogueMatch(string Id, string Translation, string FemaleTranslation, double Score)
+{
+    /// <summary>Returns the translation in the form for a female or a male character.</summary>
+    public string For(bool female)
+    {
+        return female ? FemaleTranslation : Translation;
+    }
+}
 
 /// <summary>The dialogue table of one target language, which maps each English dialog page to its official translation.</summary>
 /// <remarks>The translation is a search in the data of the game, not machine translation.</remarks>
@@ -21,8 +29,11 @@ public sealed class DialogueTable
     // A key with fewer characters gets no page in the table and no match.
     private const int MinKeyLength = 3;
 
+    /// <summary>The newest version of the table file. <c>build.mjs</c> writes it. A file with no version has version 1.</summary>
+    public const int CurrentFormat = 2;
+
     // Key is the normalized English text of the page. WordCount is the number of different words in Key.
-    private readonly record struct Page(string Id, string Key, string Translation, int WordCount);
+    private readonly record struct Page(string Id, string Key, string Translation, string FemaleTranslation, int WordCount);
 
     private readonly List<Page> pages = [];
     // exact maps a key to the index of its page.
@@ -30,11 +41,15 @@ public sealed class DialogueTable
     private readonly Dictionary<string, int> exact = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<int>> byWord = new(StringComparer.Ordinal);
 
-    private DialogueTable(string patch, string target)
+    private DialogueTable(int format, string patch, string target)
     {
+        Format = format;
         Patch = patch;
         Target = target;
     }
+
+    /// <summary>The version of the table file. A version below <see cref="CurrentFormat"/> shows a line with two forms as one text with both forms, one after the other.</summary>
+    public int Format { get; }
 
     /// <summary>The game patch version of the data in the table.</summary>
     public string Patch { get; }
@@ -98,24 +113,29 @@ public sealed class DialogueTable
         using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(path));
         JsonElement root = document.RootElement;
         string target = root.GetProperty("target").GetString() ?? "de";
-        var table = new DialogueTable(root.GetProperty("patch").GetString() ?? "unknown", target);
+        int format = root.TryGetProperty("format", out JsonElement version) && version.TryGetInt32(out int number) ? number : 1;
+        var table = new DialogueTable(format, root.GetProperty("patch").GetString() ?? "unknown", target);
 
         foreach (JsonElement entry in root.GetProperty("entries").EnumerateArray())
         {
             string id = entry.GetProperty("id").GetString() ?? "";
-            string[] source = [.. entry.GetProperty("en").EnumerateArray().Select(e => e.GetString() ?? "")];
-            string[] translated = [.. entry.GetProperty(target).EnumerateArray().Select(e => e.GetString() ?? "")];
+            string[] source = Strings(entry.GetProperty("en"));
+            string[] translated = Strings(entry.GetProperty(target));
+            // The key "female" is present only when the female form differs from the male form.
+            string[] female = entry.TryGetProperty("female", out JsonElement femaleElement) ? Strings(femaleElement) : translated;
             if (translated.Length == 0)
             {
                 continue;
             }
 
+            if (female.Length == 0)
+            {
+                female = translated;
+            }
+
             for (int i = 0; i < source.Length; i++)
             {
-                // Page N of the English text maps to page N of the translation.
-                // When the page counts differ, each English page maps to the full translation.
-                string translation = translated.Length == source.Length ? translated[i] : string.Join(' ', translated);
-                table.Add(id, source[i], translation);
+                table.Add(id, source[i], PageOf(translated, i, source.Length), PageOf(female, i, source.Length));
             }
         }
 
@@ -139,7 +159,7 @@ public sealed class DialogueTable
 
         if (exact.TryGetValue(key, out int index))
         {
-            return new DialogueMatch(pages[index].Id, pages[index].Translation, 1.0);
+            return new DialogueMatch(pages[index].Id, pages[index].Translation, pages[index].FemaleTranslation, 1.0);
         }
 
         string[] words = [.. key.Split(' ').Distinct()];
@@ -170,14 +190,30 @@ public sealed class DialogueTable
             double score = 1.0 - (double)Distance(key, page.Key) / Math.Max(key.Length, page.Key.Length);
             if (score >= MinScore && (best is null || score > best.Score))
             {
-                best = new DialogueMatch(page.Id, page.Translation, score);
+                best = new DialogueMatch(page.Id, page.Translation, page.FemaleTranslation, score);
             }
         }
 
         return best;
     }
 
-    private void Add(string id, string source, string translation)
+    /// <summary>Returns the strings of a JSON array.</summary>
+    private static string[] Strings(JsonElement array)
+    {
+        return [.. array.EnumerateArray().Select(element => element.GetString() ?? "")];
+    }
+
+    /// <summary>Returns the translated page for English page <paramref name="index"/>.</summary>
+    /// <remarks>
+    /// Page N of the English text maps to page N of the translation.
+    /// When the page counts differ, each English page maps to the full translation.
+    /// </remarks>
+    private static string PageOf(string[] translated, int index, int sourceCount)
+    {
+        return translated.Length == sourceCount ? translated[index] : string.Join(' ', translated);
+    }
+
+    private void Add(string id, string source, string translation, string femaleTranslation)
     {
         string key = Normalize(source);
         // Some English pages have more than one translation. The first one in the file wins.
@@ -188,7 +224,7 @@ public sealed class DialogueTable
 
         string[] words = [.. key.Split(' ').Distinct()];
         int index = pages.Count;
-        pages.Add(new Page(id, key, translation, words.Length));
+        pages.Add(new Page(id, key, translation, femaleTranslation, words.Length));
         exact[key] = index;
 
         foreach (string word in words)

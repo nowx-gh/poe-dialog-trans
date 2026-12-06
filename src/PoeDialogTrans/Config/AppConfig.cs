@@ -28,8 +28,24 @@ public sealed record AppConfig
         return Languages.FirstOrDefault(language => language.Code == code).Name ?? code;
     }
 
+    /// <summary>The values of the key <c>character</c>, with the name that the settings dialog shows.</summary>
+    public static readonly IReadOnlyList<(string Code, string Name)> Characters =
+    [
+        ("male", "Male"),
+        ("female", "Female"),
+    ];
+
     /// <summary>Key <c>language</c>: the code of the target language. The source language is always English.</summary>
     public string Language { get; init; } = "de";
+
+    /// <summary>
+    /// Key <c>character</c>: <c>male</c> or <c>female</c>, the gender of the character of the player.
+    /// Some languages give a line in a male form and a female form. The translation shows the form that matches.
+    /// </summary>
+    public string Character { get; init; } = "male";
+
+    /// <summary>True when the translation uses the form for a female character.</summary>
+    public bool FemaleCharacter => Character == "female";
 
     /// <summary>Key <c>auto_close</c>: when true, the translation closes together with the game dialog.</summary>
     public bool AutoClose { get; init; }
@@ -91,6 +107,9 @@ public sealed record AppConfig
                 case "language" when Languages.Any(language => language.Code == value.ToLowerInvariant()):
                     config = config with { Language = value.ToLowerInvariant() };
                     break;
+                case "character" when Characters.Any(character => character.Code == value.ToLowerInvariant()):
+                    config = config with { Character = value.ToLowerInvariant() };
+                    break;
                 case "auto_close" when ParseBool(value) is { } autoClose:
                     config = config with { AutoClose = autoClose };
                     break;
@@ -106,12 +125,13 @@ public sealed record AppConfig
         return config;
     }
 
-    /// <summary>Writes all four keys to the config file, and creates the folder when it does not exist.</summary>
+    /// <summary>Writes all five keys to the config file, and creates the folder when it does not exist.</summary>
     public void Save()
     {
         Directory.CreateDirectory(Folder);
         var text = new StringBuilder();
         text.Append("language: ").AppendLine(Language);
+        text.Append("character: ").AppendLine(Character);
         text.Append("auto_close: ").AppendLine(AutoClose ? "true" : "false");
         text.Append("scrollable: ").AppendLine(Scrollable ? "true" : "false");
         text.Append("autostart: ").AppendLine(Autostart ? "true" : "false");
