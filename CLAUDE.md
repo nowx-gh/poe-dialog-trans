@@ -34,12 +34,13 @@ Phase 01 is done: all slices, 01a to 01g, are done in code.
   notice for older tables. Not seen in the game yet: the "Your character"
   drop-down, the female form in the overlay, and the old-table notice. The
   user saw only the new exe start and the settings dialog open.
-- **01g — done in code:** partial matching for scrolling texts, and a fixed
+- **01g — done:** partial matching for scrolling texts, and a fixed
   place for them. The user saw partial matching in the game: the Proclamation
   got its translation. They reported a font much bigger than with character
   dialogs and a window that jumped between right of the dialog and below it.
-  That led to the fixed place (see Overlay). The fixed place is not seen in
-  the game yet.
+  That led to the fixed place (see Overlay). The user saw the fixed place in
+  the game: the Proclamation shows at the bottom right with the right font
+  size.
 - Version 0.1.0 is released: `CHANGELOG.md` carries the heading
   `v0.1.0 — 2026-11-29`. The user tags and pushes.
 - The folder is a git repository. The sources were imported in one commit,

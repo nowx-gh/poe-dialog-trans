@@ -202,7 +202,7 @@ The program has these limits:
 - The log window, the autostart value in the registry, and translations in non-Latin scripts are not tested.
 - Text that is not in the dialogue data of the game shows no translation.
 - A scrolling text shows no translation while fewer than 40 characters of it are visible.
-- The fixed place of scrolling texts is not tested in the game. The numbers for the place and the size come from a screen of 3840 by 2160 pixels.
+- The fixed place and the size of scrolling texts are tested only on a screen of 3840 by 2160 pixels.
 - Some English lines have more than one translation, different for each person that the NPC speaks to. The window shows the first one. The setting **Your character** does not change that.
 - The program does not include the font of the game. If your PC has the free font Fontin, the window uses it. You can download [Fontin](https://www.exljbris.com/fontin.html).
 
