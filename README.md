@@ -3,8 +3,7 @@
 ## BLUF
 
 poe-dialog-trans is a Windows tool that shows the official translation of a Path of Exile 2 lore dialog next to the English dialog.
-The tool works, but tests ran on one PC only.
-HDR and other screen resolutions are not tested.
+An AI assistant wrote most of the code, and the human project owner had the ideas, reviewed the changes, and tested them.
 To start, do the procedure in the section Installation.
 
 ## Usage
@@ -210,6 +209,15 @@ The program has these limits:
 - Some English lines have more than one translation, different for each person that the NPC speaks to. The window shows the first one. The setting **Your character** does not change that.
 - The movement keys are fixed to W, A, S, and D. They are not a setting.
 - The program does not include the font of the game. If your PC has the free font Fontin, the window uses it. You can download [Fontin](https://www.exljbris.com/fontin.html).
+
+## How this tool is made
+
+Claude Code, an AI coding assistant from Anthropic, wrote most of the code.
+An AI agent that follows the scraibe standard wrote the documentation.
+The project owner is a human.
+The project owner had the ideas and decided what the tool does and how it behaves.
+The project owner reviews each change and tests it in the game.
+The project owner makes every commit and every release. The AI makes no commits.
 
 ## Disclaimer
 
