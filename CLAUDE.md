@@ -31,9 +31,9 @@ Phase 01 is done: all slices, 01a to 01g, are done in code.
   and non-Latin scripts in the overlay.
 - **01f — done in code:** male and female forms. The `character` setting, its
   drop-down in the settings dialog, `"format": 2` tables, and the start-up
-  notice for older tables. Not seen in the game yet: the "Your character"
-  drop-down, the female form in the overlay, and the old-table notice. The
-  user saw only the new exe start and the settings dialog open.
+  notice for older tables. The user saw the new exe start, the settings
+  dialog open, and the "Your character" drop-down in it. Not seen in the game
+  yet: the female form in the overlay and the old-table notice.
 - **01g — done:** partial matching for scrolling texts, and a fixed
   place for them. The user saw partial matching in the game: the Proclamation
   got its translation. They reported a font much bigger than with character
