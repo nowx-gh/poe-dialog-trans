@@ -2,6 +2,16 @@
 
 This file lists all notable changes to poe-dialog-trans, newest first.
 
+## Unreleased
+
+### Changed
+
+- The program now needs Windows 11. On an older Windows, it shows the message "poe-dialog-trans needs Windows 11." and stops.
+
+### Fixed
+
+- The game no longer stutters while the program runs. Before, the game dropped frames several times each second.
+
 ## v0.2.0 — 2026-12-06
 
 ### Added

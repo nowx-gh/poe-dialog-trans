@@ -11,7 +11,7 @@ any other language the game ships.
 
 ## Status
 
-Phase 01 is done: all slices, 01a to 01g, are done. The bullets list the parts not yet seen in the game.
+Phase 01 is done: all slices, 01a to 01h, are done. The bullets list the parts not yet seen in the game.
 
 - **01a — done:** captures the screen, finds an open lore dialog and reads
   its text. The user confirmed recognition works in the running game.
@@ -42,6 +42,9 @@ Phase 01 is done: all slices, 01a to 01g, are done. The bullets list the parts n
   That led to the fixed place (see Overlay). The user saw the fixed place in
   the game: the Proclamation shows at the bottom right with the right font
   size.
+- **01h — done:** capture with Windows.Graphics.Capture in place of GDI. The
+  user saw it in the game: no frame spikes, no yellow border around the game
+  window, and translations still appear.
 - Version 0.2.0 is released: `CHANGELOG.md` carries the heading
   `v0.2.0 — 2026-12-06`. The user tags, pushes, and attaches the exe to the
   GitHub release.
@@ -200,8 +203,14 @@ Phase 01 is done: all slices, 01a to 01g, are done. The bullets list the parts n
   shows a hint when the dialogue table was built from another patch. This
   is the app's only network use; nothing from the screen is sent.
 
-The project targets .NET 10 and needs the .NET 10 SDK. An override of
-`TargetFramework` on the command line does not work (restore ignores it).
+The project targets .NET 10 and needs the .NET 10 SDK. The target is the
+Windows 11 SDK projection `net10.0-windows10.0.22621.0`, with the minimum
+`SupportedOSPlatformVersion` 10.0.22000.0 (restore downloads the projection).
+The app needs Windows 11. This is a user decision: no Windows 10 support. At
+start, the tray app shows "poe-dialog-trans needs Windows 11." and exits with 1
+on an older Windows or without capture support. `--image` does not check.
+An override of `TargetFramework` on the command line does not work (restore
+ignores it).
 
 ## How the dialog is found
 
@@ -229,8 +238,25 @@ The project targets .NET 10 and needs the .NET 10 SDK. An override of
 ## Stack
 
 - C# on .NET 10, WPF (plus WinForms for the tray icon only), Windows only.
-- Screen capture, OCR (`Windows.Media.Ocr`) and the overlay window come from
-  the platform; no third-party package is needed for them.
+- Screen capture (`Windows.Graphics.Capture`), OCR (`Windows.Media.Ocr`) and
+  the overlay window come from the platform; no third-party package is needed
+  for them.
+- Capture (`Capture/ScreenCapture.cs`): its own hardware Direct3D 11 device and
+  a free-threaded frame pool with 2 buffers, on the capture item of the game
+  window (the primary monitor with `--any-window`). Each capture drops the
+  pooled pictures, waits at most 10 x 5 ms for a fresh one, and copies it to
+  memory. When the window did not change, Windows gives no picture and the
+  same `Frame` object comes back, so the watcher skips the search. The session
+  has the cursor and the yellow border off (`IsBorderRequired = false`, after
+  `GraphicsCaptureAccess.RequestAccessAsync(Borderless)`). The frame origin is
+  the DWM extended frame bounds. There is no GDI fallback.
+- The reason: a GDI `BitBlt` of the full screen, four times a second, took
+  44 ms at 3840x2160 (13.5 ms at 1920x1080, about 5 ms for a small strip). The
+  copy out of the graphics card waits for the composition of the screen, so the
+  game dropped frames (120 FPS steady without the tool). A capture now takes
+  about 42 ms of the tool's own time and holds up nothing. The invariant "read
+  the screen only" holds: the picture is the one that Windows composes for the
+  game window, as in OBS window capture.
 - Translation is a lookup, not machine translation: the recognised English
   text is fuzzy-matched against the game's own dialogue table and the
   official German text of the same row is shown.

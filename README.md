@@ -69,7 +69,7 @@ The only network use is one request to the patch server of the game at start, to
 
 You need these items:
 
-- Windows 10 version 2004 or later, or Windows 11.
+- Windows 11.
 - The English text recognition of Windows.
 - Path of Exile 2 in windowed mode or windowed fullscreen mode, with English as the game language.
 - [Node.js](https://nodejs.org), to download the dialogue texts.
@@ -178,7 +178,7 @@ The program stops with one of these values:
 | Value | Meaning |
 | --- | --- |
 | 0 | The program stopped through **Exit**, or the screenshot file showed a dialog. |
-| 1 | The dialogue table or the English text recognition is missing, or the screenshot file showed no dialog. |
+| 1 | The dialogue table or the English text recognition is missing, Windows is older than Windows 11, or the screenshot file showed no dialog. |
 | 2 | The command line has an unknown option. |
 
 ## Files

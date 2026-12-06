@@ -8,6 +8,7 @@ using PoeDialogTrans.Ocr;
 using PoeDialogTrans.Overlay;
 using PoeDialogTrans.Settings;
 using PoeDialogTrans.Tray;
+using Windows.Graphics.Capture;
 
 namespace PoeDialogTrans;
 
@@ -116,6 +117,15 @@ internal static class Program
         if (imagePath is not null)
         {
             return ReadImageAsync(Path.GetFullPath(imagePath), reader, table).GetAwaiter().GetResult();
+        }
+
+        // Capture without the yellow border needs Windows 11. Windows 10 is not supported.
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || !GraphicsCaptureSession.IsSupported())
+        {
+            string problem = $"{AppName} needs Windows 11.";
+            Console.Error.WriteLine(problem);
+            MessageBox.Show(problem, AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return 1;
         }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -282,25 +292,33 @@ internal static class Program
         bool anyWindow,
         CancellationToken stop)
     {
-        var capture = new ScreenCapture();
+        using var capture = new ScreenCapture();
         string? lastText = null;
         string? lastTranslation = null;
         // True from the first part match of a dialog until the dialog closes. A later full match of the same dialog must not move the window back.
         bool fixedPlace = false;
         int misses = 0;
+        Frame? lastFrame = null;
 
         while (!stop.IsCancellationRequested)
         {
-            Frame? frame = anyWindow ? capture.CapturePrimaryScreen() : capture.CaptureGameWindow();
+            Frame? frame = anyWindow ? await capture.CapturePrimaryScreenAsync() : await capture.CaptureGameWindowAsync();
+            // Windows writes no new picture when the window did not change. The capture then returns the same Frame object, and the search is skipped.
+            bool unchanged = frame is not null && ReferenceEquals(frame, lastFrame);
+            lastFrame = frame;
             string text = "";
             DialogRegion region = default;
-            if (frame is not null && DialogDetector.Find(frame) is { } found)
+            if (!unchanged && frame is not null && DialogDetector.Find(frame) is { } found)
             {
                 region = found;
                 text = await reader.ReadAsync(frame, region);
             }
 
-            if (frame is not null && text.Length > 0)
+            if (unchanged)
+            {
+                // Nothing changed on the screen, so the dialog state and the miss count stay as they are.
+            }
+            else if (frame is not null && text.Length > 0)
             {
                 misses = 0;
                 // The same page stays on the screen for many captures. The table search and the overlay run one time for each page.
