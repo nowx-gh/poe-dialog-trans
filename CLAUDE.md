@@ -11,7 +11,7 @@ any other language the game ships.
 
 ## Status
 
-Phase 01 is done: all slices, 01a to 01g, are done in code.
+Phase 01 is done: all slices, 01a to 01g, are done. The bullets list the parts not yet seen in the game.
 
 - **01a — done:** captures the screen, finds an open lore dialog and reads
   its text. The user confirmed recognition works in the running game.
@@ -29,11 +29,12 @@ Phase 01 is done: all slices, 01a to 01g, are done in code.
   window in place of the console, and autostart after login. Not seen by
   anyone yet: the log window, the autostart entry actually being written,
   and non-Latin scripts in the overlay.
-- **01f — done in code:** male and female forms. The `character` setting, its
+- **01f — done:** male and female forms. The `character` setting, its
   drop-down in the settings dialog, `"format": 2` tables, and the start-up
   notice for older tables. The user saw the new exe start, the settings
-  dialog open, and the "Your character" drop-down in it. Not seen in the game
-  yet: the female form in the overlay and the old-table notice.
+  dialog open, and the "Your character" drop-down in it. With the setting on
+  Female, the user saw the female form of Finn's greeting in the overlay.
+  Not seen in the game: the old-table notice.
 - **01g — done:** partial matching for scrolling texts, and a fixed
   place for them. The user saw partial matching in the game: the Proclamation
   got its translation. They reported a font much bigger than with character
