@@ -7,7 +7,7 @@ When you press a key, it shows the official translation of a lore dialog next to
 An AI assistant wrote most of the code, and the human project owner had the ideas, reviewed the changes, and tested them.
 To start, do the procedure in the section Installation.
 
-![Screenshot: a Path of Exile 2 dialog with the translation window of poe-dialog-trans](https://github.com/user-attachments/assets/c6e29a88-8a65-45d7-a6b6-1b0a97960e74)
+![Screenshot: a Path of Exile 2 dialog with the translation window of poe-dialog-trans](https://github.com/user-attachments/assets/bfbb3822-4c65-4b81-84cf-ebeb449fc8cd)
 
 ## Usage
 
