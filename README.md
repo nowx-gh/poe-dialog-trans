@@ -16,7 +16,7 @@ To start, do the procedure in the section Installation.
     update-dialogue.cmd
 
 Usually you start `poe-dialog-trans.exe` with no options.
-`publish.cmd` builds the program.
+`publish.cmd` builds the program and the ZIP for the release page.
 `update-dialogue.cmd` downloads the dialogue texts.
 
 ## Description
@@ -90,8 +90,6 @@ You need these items:
 
 To build the program yourself, you also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
-If Node.js 22 or later is missing, `update-dialogue.cmd` downloads a portable copy of Node.js from nodejs.org one time.
-The download is about 30 MB, and it installs nothing in Windows.
 An English Windows has the English text recognition by default.
 If it is missing, add English under **Settings > Time & language > Language & region**.
 The translation window cannot show above a game in exclusive fullscreen mode.
@@ -99,31 +97,45 @@ The program is self-contained, so you do not need .NET to run it.
 
 ## Installation
 
-1. Download `poe-dialog-trans.exe` from the [release page](https://github.com/nowx-gh/poe-dialog-trans/releases).
-2. Download or clone this repository.
-3. Double-click `update-dialogue.cmd` to download the dialogue texts.
-4. Start `poe-dialog-trans.exe`.
+1. On the [release page](https://github.com/nowx-gh/poe-dialog-trans/releases), download `poe-dialog-trans.zip`. Unzip it, for example onto the desktop: right-click the file, then click **Extract All**.
+2. In the folder `poe-dialog-trans`, double-click `update-dialogue.cmd`. If Windows asks if you want to run the file, click **Run**. The first run downloads a portable Node.js, if needed, and the dialogue texts of the game. Wait for the text `Done`, then press a key.
+3. Double-click `poe-dialog-trans.exe`. If Windows shows "Windows protected your PC", click **More info**, then click **Run anyway**. An icon with the letter D appears in the system tray.
+4. Right-click the icon, then click **Settings…**. Select your language and your character, then click **Save**. The default language is German.
+5. Start Path of Exile 2 in English, in windowed mode or windowed fullscreen mode. When an NPC dialog is open, press F8.
 
-The exe does not include the dialogue texts, so the exe alone is not enough.
-`update-dialogue.cmd` and the folder `tools\dialogue` are in the repository.
-The exe has no code signature.
-At the first start, Windows SmartScreen can show the message "Windows protected your PC".
-Then click **More info**, and then click **Run anyway**.
+The exe has no code signature, so Windows shows the message "Windows protected your PC" at the first start.
+The ZIP has no dialogue texts, so the exe alone is not enough.
 
-To build the exe yourself, install the .NET 10 SDK and do these steps in place of step 1:
-
-1. Download or clone this repository.
-2. Double-click `publish.cmd`.
-
-`publish.cmd` writes the exe to `dist\poe-dialog-trans.exe`.
-
-`update-dialogue.cmd` uses an installed Node.js 22 or later, or else the portable copy in `tools\dialogue\node`.
+`update-dialogue.cmd` uses an installed Node.js 22 or later, or else the portable copy in `tools\dialogue
+ode`.
+If Node.js 22 or later is missing, it downloads a portable copy from nodejs.org one time.
+The download is about 30 MB, and it installs nothing in Windows.
 It installs the package `pathofexile-dat` with npm.
 Then it downloads the dialogue texts for all languages from the update servers of the game.
 It puts the texts in `%USERPROFILE%\poe-dialog-trans`.
 You can move the exe to a different folder.
 The first run of `update-dialogue.cmd` can take longer if it must download the portable Node.js.
 Later runs use the copy again.
+
+### Update the program
+
+To update the program, download the new ZIP and replace the old folder with it.
+The settings and the dialogue texts stay, because they are in `%USERPROFILE%\poe-dialog-trans`.
+If the program shows a notice at start, run `update-dialogue.cmd`, and then start the program again.
+Dialogue texts from an older version of the program show some lines twice, in the male and in the female form.
+If the new folder is in another place, the next start of the exe registers the new path for autostart.
+
+### Build the program yourself
+
+To build the program yourself, do these steps in place of step 1:
+
+1. Download the source code. On GitHub, click **Code**, then click **Download ZIP**. You can also clone the repository.
+2. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+3. Double-click `publish.cmd`.
+
+`publish.cmd` writes `dist\poe-dialog-trans.exe` and `dist\poe-dialog-trans.zip`.
+The repository has `update-dialogue.cmd`, so do steps 2 to 5 with the folder of the repository.
+Start the exe from the folder `dist`.
 
 ## Update after a game patch
 
@@ -138,11 +150,6 @@ If you do not update the dialogue texts, the dialogs that did not change still w
 New dialogs and changed dialogs show no translation.
 Directly after a large patch, the download can fail for a day, until the community data that it uses is current.
 If the download fails, try again later.
-
-After you update the program, run `update-dialogue.cmd` once.
-A dialogue table from an older version of the program shows some lines twice, in the male and in the female form.
-In that case, the program shows a notice at start.
-Run `update-dialogue.cmd`, and then start the program again.
 
 ## Configuration
 
@@ -208,7 +215,8 @@ The program uses these files:
 
 - `%USERPROFILE%\poe-dialog-trans\config.yaml`: The settings.
 - `%USERPROFILE%\poe-dialog-trans\dialogue.en-<code>.json`: The dialogue table, one file for each language.
-- `poe-dialog-trans.exe`: The program. You download it from the release page, or `publish.cmd` writes it to the folder `dist`.
+- `poe-dialog-trans.zip`: The program, `update-dialogue.cmd`, and the files that it needs. You download it from the release page, or `publish.cmd` writes it to the folder `dist`.
+- `poe-dialog-trans.exe`: The program. It is in the ZIP, and `publish.cmd` also writes it to the folder `dist`.
 - `LICENSE`: The MIT license of the program.
 
 If the folder `%USERPROFILE%\poe-dialog-trans` has no dialogue table for the language, the program looks in the folder of the exe.

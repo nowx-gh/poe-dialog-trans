@@ -129,8 +129,17 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
   agreements).
 - `.gitattributes` sets `*.cmd text eol=crlf`: `cmd.exe` can miss jump labels
   in a batch file with LF line endings, also in a ZIP download of the repo.
-- Build the single exe: `publish.cmd` → `dist\poe-dialog-trans.exe`
-  (self-contained, about 190 MB, needs no .NET on the target machine).
+- Build the single exe and the release ZIP: `publish.cmd` →
+  `dist\poe-dialog-trans.exe` (self-contained, about 190 MB, needs no .NET on
+  the target machine) and `dist\poe-dialog-trans.zip` (72 MB, written by
+  `tools/package-release.ps1`). The ZIP holds one folder `poe-dialog-trans`
+  with the exe, `update-dialogue.cmd` (CRLF), `README.md`, `LICENSE` (MIT
+  needs it with each copy) and `tools\dialogue\` (`build.mjs`, `get-node.ps1`,
+  `package.json`, `package-lock.json`). It holds no dialogue texts, no
+  Node.js and no npm packages: each player downloads them, and `ooz-wasm`
+  is GPL-3.0, so the project must not redistribute it. The script writes
+  each entry with forward slashes, because the ZIP format needs them and
+  `ZipFile.CreateFromDirectory` in Windows PowerShell 5.1 writes backslashes.
 - If the user has the app running, the Debug exe is locked and a Debug build
   fails at the copy step. Build with `-c Release` instead of stopping their
   app.
@@ -478,6 +487,10 @@ any of them needs the user's explicit decision.
   `assemblyIdentity version`, with four parts (for example `0.2.0.0`). A
   release changes both files.
 - A release is its own commit that renames `## Unreleased` in `CHANGELOG.md`
-  to `## v<version> — <date>`. The user tags, pushes, and attaches the exe.
+  to `## v<version> — <date>`. The user tags, pushes, and attaches the ZIP (the exe
+  is inside it).
+- Release order: release commit and tag, then `publish.cmd`, then the GitHub
+  release with the ZIP. v1.2.0 shipped a test build made before the release
+  commit; it reported 1.1.0 and had to be replaced.
 - Version 1.0.0 was skipped on purpose (user decision, 2026-12-06). The release
   after v0.3.0 is v1.1.0. Do not add a v1.0.0.

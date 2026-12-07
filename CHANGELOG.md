@@ -4,6 +4,10 @@ This file lists all notable changes to poe-dialog-trans, newest first.
 
 ## Unreleased
 
+### Added
+
+- The release comes as one ZIP with the program and the tool that downloads the dialogue texts, so you download one file.
+
 ### Changed
 
 - `update-dialogue.cmd` no longer needs an installed Node.js. If Node.js 22 or later is missing, it downloads a portable copy of about 30 MB from nodejs.org one time. It installs nothing in Windows.
