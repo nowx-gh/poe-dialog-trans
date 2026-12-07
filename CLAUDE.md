@@ -7,9 +7,9 @@ with the same text in the configured language. The window is styled like the
 game's own dialog boxes. The translation quality is the point of the project;
 everything else serves it.
 
-Current version: **1.1.0**, released. It translates from English into
-any other language the game ships. The key press (phase 02) is not released
-yet; it is under `## Unreleased` in `CHANGELOG.md`.
+Current version: **1.2.0**, released. It translates from English into
+any other language the game ships. The key press (phase 02) is part of
+version 1.2.0.
 
 ## Status
 
@@ -69,8 +69,8 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
   Proclamation window closes at once when the character walks away.
 - **01j — done:** screenshots show the translation window. Not seen in the
   game yet.
-- Version 1.1.0 is released: `CHANGELOG.md` carries the heading
-  `v1.1.0 — 2026-12-06`. The user tags, pushes, and attaches the exe to the
+- Version 1.2.0 is released: `CHANGELOG.md` carries the heading
+  `v1.2.0 — 2026-12-07`. The user tags, pushes, and attaches the exe to the
   GitHub release.
 - The folder is a git repository. The sources were imported in one commit,
   and the remote `origin` is a GitHub repository.
