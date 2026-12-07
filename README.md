@@ -258,5 +258,4 @@ The project owner makes every commit and every release. The AI makes no commits.
 poe-dialog-trans is a fan-made tool.
 <!-- ste-lint: disable-next-line contraction -->
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
-Grinding Gear Games does not approve third-party tools.
 You use this tool at your own risk.
