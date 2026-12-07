@@ -69,6 +69,20 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
   Proclamation window closes at once when the character walks away.
 - **01j — done:** screenshots show the translation window. Not seen in the
   game yet.
+- Resolution test, 2026-12-07. All game tests so far ran on the user's
+  3840x2160 screen at 100% Windows scaling. The four samples
+  (`dialog-doryani`, `dialog-finn-dark`, `dialog-finn-tomb`,
+  `poi-proclamation`) were shrunk with high-quality bicubic scaling (factor
+  height/2160) to 1440p, 1080p, 900p and 720p and run through `--image`. At
+  1440p, 1080p and 900p all four matched exactly (the Proclamation as a part).
+  At 720p all four matched, but the recognition made small errors ("Finn."
+  for "Finn,", "Of" for "of"), and the tomb text matched at 97% through the
+  fuzzy path. This is evidence, not proof: a shrunk screenshot is smoother
+  than text that the game renders at that size. Not tested: Windows display
+  scaling other than 100%, HDR, the game's UI scale setting, ultrawide
+  screens. To repeat: shrink the samples in `samples/` and run the screenshot
+  checks. A real check is the game in windowed mode at 1920x1080 and a press
+  of the translation key.
 - Version 1.2.0 is released: `CHANGELOG.md` carries the heading
   `v1.2.0 — 2026-12-07`. The user tags, pushes, and attaches the exe to the
   GitHub release.
