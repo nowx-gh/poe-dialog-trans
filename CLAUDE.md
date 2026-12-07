@@ -7,7 +7,7 @@ with the same text in the configured language. The window is styled like the
 game's own dialog boxes. The translation quality is the point of the project;
 everything else serves it.
 
-Current version: **1.2.0**, released. It translates from English into
+Current version: **1.2.1**, released. It translates from English into
 any other language the game ships. The key press (phase 02) is part of
 version 1.2.0.
 
@@ -83,8 +83,8 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
   screens. To repeat: shrink the samples in `samples/` and run the screenshot
   checks. A real check is the game in windowed mode at 1920x1080 and a press
   of the translation key.
-- Version 1.2.0 is released: `CHANGELOG.md` carries the heading
-  `v1.2.0 — 2026-12-07`. The user tags, pushes, and attaches the exe to the
+- Version 1.2.1 is released: `CHANGELOG.md` carries the heading
+  `v1.2.1 — 2026-12-07`. The user tags, pushes, and attaches the ZIP to the
   GitHub release.
 - The folder is a git repository. The sources were imported in one commit,
   and the remote `origin` is a GitHub repository.
