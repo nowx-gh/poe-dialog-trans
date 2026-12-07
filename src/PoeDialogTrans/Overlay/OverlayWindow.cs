@@ -9,18 +9,23 @@ namespace PoeDialogTrans.Overlay;
 
 /// <summary>The window that shows the translation next to the game dialog.</summary>
 /// <remarks>
-/// The window never gets the focus, and it lets all clicks through while the game dialog is open.
-/// It accepts the mouse only after the game dialog closed, when <see cref="AutoClose"/> is false.
+/// The window never gets the focus. It lets clicks through to the game, except while the mouse pointer is on it,
+/// so that the mouse wheel can scroll it.
+/// It hides when W, A, S, or D is down, or when a mouse button is pressed outside the window and outside the dialog.
 /// </remarks>
 public sealed class OverlayWindow : Window
 {
+    // The space between two pages, as a share of the font size. The value is chosen.
+    private const double PageGap = 0.9;
+    // The pages before the page on the screen are dimmed. The value is chosen.
     private const double EarlierPageOpacity = 0.55;
-    // The window finds movement with a timer that reads the state of the mouse buttons and of W, A, S, and D.
+    // While the window is visible, a timer reads the state of the mouse buttons and of W, A, S, and D.
     // The app installs no mouse or keyboard hook and sends nothing to the game.
     private const int InputPollMilliseconds = 30;
-    // The window keeps the mouse presses of this many milliseconds.
-    // DialogClosed needs only the presses since the dialog was last seen, and the app notices a closed dialog about half a second later.
-    private const int PressMemoryMilliseconds = 10_000;
+    // A notice, for example that no dialog was found, hides after 2.5 s. The time is chosen.
+    private const int NoticeMilliseconds = 2500;
+    // A notice is fainter than a translation. The value is chosen.
+    private const double NoticeOpacity = 0.75;
 
     // The panel color is lighter than the limit for a border line in DialogDetector.
     // Thus the detector does not find the overlay as a dialog.
@@ -34,22 +39,16 @@ public sealed class OverlayWindow : Window
     private readonly StackPanel pages;
     private readonly ScrollViewer scroller;
     private readonly TextBlock moreAbove;
+    private readonly TextBlock moreBelow;
     private readonly Border panel;
     private readonly DispatcherTimer inputTimer;
+    private readonly DispatcherTimer noticeTimer;
     private readonly IntPtr handle;
-    // The mouse presses while the window is visible: the time (Environment.TickCount64) and the screen position.
-    private readonly List<(long Tick, int X, int Y)> presses = [];
 
-    private string? lastPage;
+    // True when a mouse button was down at the last poll. A press is a change from up to down.
     private bool buttonWasDown;
-    // True while the window stays after the game dialog closed.
-    private bool lingering;
-    // The last time a movement key was down, as Environment.TickCount64.
-    private long lastKeyTick = long.MinValue;
-    // The screen area of the open game dialog with its Continue button. A click there does not move the character.
+    // The screen area of the game dialog with its Continue button. A click there does not move the character.
     private Int32Rect dialogArea;
-    // The page that a movement hid while the app still saw the dialog. It does not come back until the dialog closes.
-    private string? dismissedPage;
 
     public OverlayWindow()
     {
@@ -72,22 +71,19 @@ public sealed class OverlayWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Focusable = false,
         };
-        // A mark in the top right corner, visible while more text is above the visible part.
-        moreAbove = new TextBlock
-        {
-            Text = "▲",
-            Foreground = new SolidColorBrush(FrameColor),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Visibility = Visibility.Collapsed,
-            IsHitTestVisible = false,
-        };
+        // Marks in the right corners, visible while more text is above or below the visible part.
+        moreAbove = Mark("▲", VerticalAlignment.Top);
+        moreBelow = Mark("▼", VerticalAlignment.Bottom);
         scroller.ScrollChanged += (_, _) =>
+        {
             moreAbove.Visibility = scroller.VerticalOffset > 0.5 ? Visibility.Visible : Visibility.Collapsed;
+            moreBelow.Visibility = scroller.VerticalOffset < scroller.ScrollableHeight - 0.5 ? Visibility.Visible : Visibility.Collapsed;
+        };
 
         var layers = new Grid();
         layers.Children.Add(scroller);
         layers.Children.Add(moreAbove);
+        layers.Children.Add(moreBelow);
 
         panel = new Border
         {
@@ -100,6 +96,8 @@ public sealed class OverlayWindow : Window
 
         inputTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(InputPollMilliseconds) };
         inputTimer.Tick += (_, _) => CheckInput();
+        noticeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(NoticeMilliseconds) };
+        noticeTimer.Tick += (_, _) => HideAndClear();
 
         // EnsureHandle makes the window handle before the first Show, so the styles apply from the start.
         // WS_EX_TRANSPARENT lets clicks through to the game.
@@ -109,6 +107,9 @@ public sealed class OverlayWindow : Window
         int style = GetWindowLong(handle, GwlExStyle);
         SetWindowLong(handle, GwlExStyle, style | WsExTransparent | WsExNoActivate | WsExToolWindow);
     }
+
+    /// <summary>The window handle, which exists from the constructor on. The hotkey of the app uses it.</summary>
+    public IntPtr Handle => handle;
 
     /// <summary>When true, screen captures do not contain this window.</summary>
     /// <remarks>
@@ -120,14 +121,9 @@ public sealed class OverlayWindow : Window
         set => SetWindowDisplayAffinity(handle, value ? WdaExcludeFromCapture : WdaNone);
     }
 
-    /// <summary>When true, the window hides as soon as the game dialog closes.</summary>
-    public bool AutoClose { get; set; }
-
-    /// <summary>When true, the window keeps the earlier pages of a dialog above the newest page.</summary>
-    public bool Scrollable { get; set; } = true;
-
-    /// <summary>Shows one page of translation and moves the window to a screen position.</summary>
-    /// <param name="text">The translation of the page.</param>
+    /// <summary>Shows all translated pages of a dialog and moves the window to a screen position.</summary>
+    /// <param name="texts">The translated pages of the dialog.</param>
+    /// <param name="current">The index of the page on the screen. The earlier pages are dimmed, and the window starts at this page.</param>
     /// <param name="screenX">The left edge of the window, in screen pixels.</param>
     /// <param name="screenY">The top edge of the window, in screen pixels. If <paramref name="growUp"/> is true, the bottom edge.</param>
     /// <param name="width">The width of the window, in screen pixels.</param>
@@ -135,59 +131,81 @@ public sealed class OverlayWindow : Window
     /// <param name="maxHeight">The largest height of the window, in screen pixels. Longer text scrolls.</param>
     /// <param name="growUp">True to keep the bottom edge at <paramref name="screenY"/>. A longer text then moves the top edge up.</param>
     /// <param name="dialog">The screen area of the game dialog with its Continue button, in screen pixels. A mouse press inside it does not hide the window.</param>
-    public void ShowPage(
-        string text, int screenX, int screenY, int width, double fontPixels, int maxHeight, bool growUp = false, Int32Rect dialog = default)
+    public void ShowPages(
+        IReadOnlyList<string> texts,
+        int current,
+        int screenX,
+        int screenY,
+        int width,
+        double fontPixels,
+        int maxHeight,
+        bool growUp,
+        Int32Rect dialog)
     {
-        // The app can still see the text of a dialog for some seconds after the character walked away.
-        // A page that a movement hid must not open the window again.
-        if (text == dismissedPage)
-        {
-            return;
-        }
-
-        dismissedPage = null;
+        noticeTimer.Stop();
         dialogArea = dialog;
-        StopLingering();
-        if (!inputTimer.IsEnabled)
+        double fontSize = fontPixels / Scale();
+        pages.Children.Clear();
+        for (int i = 0; i < texts.Count; i++)
         {
-            // A button that is already down when the window opens is not a new press.
-            buttonWasDown = AnyButtonDown();
-            inputTimer.Start();
-        }
-
-        // WPF sizes are in units of 1/96 inch, so the method divides each pixel value by the DPI scale.
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        double fontSize = fontPixels / scale;
-        double padding = fontSize * 0.8;
-
-        if (!Scrollable)
-        {
-            pages.Children.Clear();
-            lastPage = null;
-        }
-
-        // The same page comes again when the user opens the dialog again while the window still shows it.
-        if (text != lastPage)
-        {
-            foreach (UIElement earlier in pages.Children)
+            TextBlock page = Text(texts[i], fontSize, i == 0 ? 0 : fontSize * PageGap);
+            if (i < current)
             {
-                earlier.Opacity = EarlierPageOpacity;
+                page.Opacity = EarlierPageOpacity;
             }
 
-            pages.Children.Add(new TextBlock
-            {
-                Text = text,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(TextColor),
-                FontFamily = TextFont,
-                FontSize = fontSize,
-                LineHeight = fontSize * 1.35,
-                Margin = new Thickness(0, pages.Children.Count == 0 ? 0 : fontSize * 0.7, 0, 0),
-            });
-            lastPage = text;
+            pages.Children.Add(page);
         }
 
+        Present(screenX, screenY, width, fontSize, maxHeight, growUp);
+        // When the dialog does not fit, the window starts at the page on the screen. The earlier pages are above it.
+        double offset = current > 0 && current < pages.Children.Count
+            ? pages.Children[current].TranslatePoint(new Point(0, 0), pages).Y
+            : 0;
+        scroller.ScrollToVerticalOffset(offset);
+    }
+
+    /// <summary>Shows a short notice that hides by itself, for example that no dialog was found.</summary>
+    /// <param name="text">The notice.</param>
+    /// <param name="screenX">The left edge of the window, in screen pixels.</param>
+    /// <param name="screenBottom">The bottom edge of the window, in screen pixels.</param>
+    /// <param name="width">The width of the window, in screen pixels.</param>
+    /// <param name="fontPixels">The font size, in screen pixels.</param>
+    public void ShowNotice(string text, int screenX, int screenBottom, int width, double fontPixels)
+    {
+        dialogArea = default;
+        double fontSize = fontPixels / Scale();
+        pages.Children.Clear();
+        TextBlock notice = Text(text, fontSize, 0);
+        notice.Opacity = NoticeOpacity;
+        pages.Children.Add(notice);
+        Present(screenX, screenBottom, width, fontSize, int.MaxValue, growUp: true);
+        noticeTimer.Stop();
+        noticeTimer.Start();
+    }
+
+    /// <summary>Hides the window and deletes its text.</summary>
+    public void HideAndClear()
+    {
+        inputTimer.Stop();
+        noticeTimer.Stop();
+        SetClickThrough(true);
+        pages.Children.Clear();
+        dialogArea = default;
+        if (IsVisible)
+        {
+            Hide();
+        }
+    }
+
+    /// <summary>Sets the size and the place of the window for its text, shows it, and starts the input timer.</summary>
+    private void Present(int screenX, int screenY, int width, double fontSize, int maxHeight, bool growUp)
+    {
+        // WPF sizes are in units of 1/96 inch, so each pixel value is divided by the DPI scale.
+        double scale = Scale();
+        double padding = fontSize * 0.8;
         moreAbove.FontSize = fontSize * 0.6;
+        moreBelow.FontSize = fontSize * 0.6;
         panel.Padding = new Thickness(fontSize * 1.2, padding, fontSize * 1.2, padding);
         // The 4 is the thickness of the top and the bottom frame line together.
         scroller.MaxHeight = Math.Max(fontSize * 3, maxHeight / scale - 2 * padding - 4);
@@ -206,6 +224,7 @@ public sealed class OverlayWindow : Window
             Top = screenY / scale;
         }
 
+        SetClickThrough(true);
         if (!IsVisible)
         {
             Show();
@@ -217,77 +236,63 @@ public sealed class OverlayWindow : Window
             Top = (screenY / scale) - ActualHeight;
         }
 
-        scroller.ScrollToEnd();
+        if (!inputTimer.IsEnabled)
+        {
+            // A button that is already down when the window opens is not a new press.
+            buttonWasDown = AnyButtonDown();
+            inputTimer.Start();
+        }
     }
 
-    /// <summary>Hides the window for a page that has no translation, unless <see cref="Scrollable"/> keeps the earlier pages.</summary>
-    public void NoMatch()
+    // Runs each InputPollMilliseconds while the window is visible.
+    private void CheckInput()
     {
-        if (!Scrollable)
+        bool inside = CursorInside(out POINT cursor);
+        // The window takes the mouse only while the pointer is on it. Then the mouse wheel scrolls it, and a click on it does not reach the game.
+        SetClickThrough(!inside);
+
+        bool down = AnyButtonDown();
+        bool press = down && !buttonWasDown;
+        buttonWasDown = down;
+
+        // A movement hides the window: a movement key, or a click in the game outside the dialog.
+        // A click on the dialog, for example on its Continue button, does not move the character.
+        if (AnyMovementKeyDown() || (press && !inside && !Contains(dialogArea, cursor.X, cursor.Y)))
         {
             HideAndClear();
         }
     }
 
-    /// <summary>Hides the window after the game dialog closed, or keeps it until the character moves.</summary>
-    /// <param name="lastSeenTick">The time (Environment.TickCount64) of the last capture that showed the dialog.</param>
-    /// <param name="dialog">The screen area of the dialog with its Continue button, in screen pixels.</param>
-    /// <remarks>
-    /// The app notices the closed dialog only some captures later.
-    /// A movement in that time hides the window at once, so the user does not have to move a second time.
-    /// A press inside <paramref name="dialog"/>, for example on the Continue button that closed the dialog, is not a movement.
-    /// </remarks>
-    public void DialogClosed(long lastSeenTick, Int32Rect dialog)
+    private double Scale()
     {
-        dismissedPage = null;
-        if (!IsVisible)
-        {
-            return;
-        }
-
-        if (AutoClose || MovedSince(lastSeenTick, dialog))
-        {
-            HideAndClear();
-            return;
-        }
-
-        // From here the window accepts the mouse, so that the mouse wheel can scroll the pages.
-        lingering = true;
-        SetClickThrough(false);
+        return VisualTreeHelper.GetDpi(this).DpiScaleX;
     }
 
-    /// <summary>Hides the window and deletes all pages.</summary>
-    public void HideAndClear()
+    private static TextBlock Text(string text, double fontSize, double top)
     {
-        StopLingering();
-        inputTimer.Stop();
-        presses.Clear();
-        lastKeyTick = long.MinValue;
-        pages.Children.Clear();
-        lastPage = null;
-        if (IsVisible)
+        return new TextBlock
         {
-            Hide();
-        }
+            Text = text,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = new SolidColorBrush(TextColor),
+            FontFamily = TextFont,
+            FontSize = fontSize,
+            LineHeight = fontSize * 1.35,
+            Margin = new Thickness(0, top, 0, 0),
+        };
     }
 
-    /// <summary>Stops the state in which the window stays after the game dialog closed, and lets clicks through again.</summary>
-    private void StopLingering()
+    private static TextBlock Mark(string symbol, VerticalAlignment edge)
     {
-        lingering = false;
-        SetClickThrough(true);
-    }
-
-    /// <summary>Returns true when a movement key was down, or a mouse button went down outside the dialog, after a time.</summary>
-    private bool MovedSince(long tick, Int32Rect dialog)
-    {
-        if (lastKeyTick > tick)
+        return new TextBlock
         {
-            return true;
-        }
-
-        // A press on the dialog, for example on its Continue button, closes the dialog but does not move the character.
-        return presses.Any(press => press.Tick > tick && !Contains(dialog, press.X, press.Y));
+            Text = symbol,
+            Foreground = new SolidColorBrush(FrameColor),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = edge,
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+        };
     }
 
     private static bool Contains(Int32Rect area, int x, int y)
@@ -295,49 +300,9 @@ public sealed class OverlayWindow : Window
         return x >= area.X && x < area.X + area.Width && y >= area.Y && y < area.Y + area.Height;
     }
 
-    private void CheckInput()
+    private bool CursorInside(out POINT cursor)
     {
-        long now = Environment.TickCount64;
-        bool keyDown = AnyMovementKeyDown();
-        if (keyDown)
-        {
-            lastKeyTick = now;
-        }
-
-        bool down = AnyButtonDown();
-        // Only the change from up to down is a press.
-        bool pressOutsideDialog = false;
-        if (down && !buttonWasDown && GetCursorPos(out POINT cursor))
-        {
-            presses.Add((now, cursor.X, cursor.Y));
-            presses.RemoveAll(press => now - press.Tick > PressMemoryMilliseconds);
-            pressOutsideDialog = !Contains(dialogArea, cursor.X, cursor.Y);
-        }
-
-        buttonWasDown = down;
-
-        if (lingering)
-        {
-            // After the game dialog closed, each movement hides the window: a movement key, or a mouse button down outside the window.
-            // A held button counts too, because click-to-move keeps the button down while the character walks.
-            if (keyDown || (down && !CursorInside()))
-            {
-                HideAndClear();
-            }
-        }
-        else if (IsVisible && (keyDown || pressOutsideDialog))
-        {
-            // While the app still sees the dialog, a movement hides the window too: in the game, moving closes the dialog.
-            // The window lets clicks through here, so a click on it reaches the game and counts like any other click.
-            string? page = lastPage;
-            HideAndClear();
-            dismissedPage = page;
-        }
-    }
-
-    private bool CursorInside()
-    {
-        return GetCursorPos(out POINT cursor)
+        return GetCursorPos(out cursor)
             && GetWindowRect(handle, out RECT rect)
             && cursor.X >= rect.Left && cursor.X < rect.Right
             && cursor.Y >= rect.Top && cursor.Y < rect.Bottom;

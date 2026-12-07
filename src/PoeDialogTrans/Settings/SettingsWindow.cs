@@ -5,7 +5,7 @@ using PoeDialogTrans.Config;
 
 namespace PoeDialogTrans.Settings;
 
-/// <summary>The dialog box for the five settings, which the user opens from the tray icon.</summary>
+/// <summary>The dialog box for the four settings, which the user opens from the tray icon.</summary>
 /// <remarks>The dialog box does not write the config file. The caller saves <see cref="Result"/>.</remarks>
 public sealed class SettingsWindow : Window
 {
@@ -16,8 +16,7 @@ public sealed class SettingsWindow : Window
 
     private readonly ComboBox language;
     private readonly ComboBox character;
-    private readonly CheckBox autoClose;
-    private readonly CheckBox scrollable;
+    private readonly ComboBox hotkey;
     private readonly CheckBox autostart;
 
     /// <summary>Makes the dialog box with the current settings selected.</summary>
@@ -36,19 +35,13 @@ public sealed class SettingsWindow : Window
 
         language = Choice(AppConfig.Languages, config.Language);
         character = Choice(AppConfig.Characters, config.Character);
-
-        autoClose = new CheckBox
-        {
-            Content = "Close the translation together with the game dialog",
-            IsChecked = config.AutoClose,
-            Foreground = TextBrush,
-        };
-        scrollable = new CheckBox
-        {
-            Content = "Keep earlier pages of a dialog and allow scrolling back",
-            IsChecked = config.Scrollable,
-            Foreground = TextBrush,
-        };
+        // The list offers F1 to F9. A key from the config file that is not in the list, for example Ctrl+Shift+T, is added, so the list shows the key in use.
+        IEnumerable<string> keys = AppConfig.HotkeyChoices.Contains(config.Hotkey, StringComparer.OrdinalIgnoreCase)
+            ? AppConfig.HotkeyChoices
+            : AppConfig.HotkeyChoices.Append(config.Hotkey);
+        hotkey = Choice(
+            [.. keys.Select(key => (key, key))],
+            AppConfig.HotkeyChoices.FirstOrDefault(key => key.Equals(config.Hotkey, StringComparison.OrdinalIgnoreCase)) ?? config.Hotkey);
 
         autostart = new CheckBox
         {
@@ -68,12 +61,11 @@ public sealed class SettingsWindow : Window
         };
         save.Click += (_, _) =>
         {
-            Result = new AppConfig
+            Result = config with
             {
                 Language = (language.SelectedItem as ComboBoxItem)?.Tag as string ?? config.Language,
                 Character = (character.SelectedItem as ComboBoxItem)?.Tag as string ?? config.Character,
-                AutoClose = autoClose.IsChecked == true,
-                Scrollable = scrollable.IsChecked == true,
+                Hotkey = (hotkey.SelectedItem as ComboBoxItem)?.Tag as string ?? config.Hotkey,
                 Autostart = autostart.IsChecked == true,
             };
             DialogResult = true;
@@ -94,11 +86,10 @@ public sealed class SettingsWindow : Window
         layout.Children.Add(new TextBlock { Text = "Your character", Margin = new Thickness(0, 18, 0, 6) });
         layout.Children.Add(character);
         layout.Children.Add(Note("Some languages address your character as a man or a woman."));
-        layout.Children.Add(Spaced(autoClose, 22));
-        layout.Children.Add(Note("When off, the translation stays until you click somewhere else."));
-        layout.Children.Add(Spaced(scrollable, 18));
-        layout.Children.Add(Note("Scroll with the mouse wheel once the game dialog has closed."));
-        layout.Children.Add(Spaced(autostart, 18));
+        layout.Children.Add(new TextBlock { Text = "Translation key", Margin = new Thickness(0, 18, 0, 6) });
+        layout.Children.Add(hotkey);
+        layout.Children.Add(Note("Press this key in the game to translate the dialog on the screen."));
+        layout.Children.Add(Spaced(autostart, 22));
         layout.Children.Add(buttons);
         Content = layout;
     }

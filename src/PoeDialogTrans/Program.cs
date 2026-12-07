@@ -2,6 +2,7 @@ using System.Windows;
 using PoeDialogTrans.Capture;
 using PoeDialogTrans.Config;
 using PoeDialogTrans.Detect;
+using PoeDialogTrans.Input;
 using PoeDialogTrans.Logging;
 using PoeDialogTrans.Match;
 using PoeDialogTrans.Ocr;
@@ -12,15 +13,11 @@ using Windows.Graphics.Capture;
 
 namespace PoeDialogTrans;
 
-/// <summary>The entry point of the app, which connects capture, detection, text recognition, table search, and overlay.</summary>
+/// <summary>The entry point of the app, which connects the hotkey, capture, detection, text recognition, table search, and overlay.</summary>
 internal static class Program
 {
     private const string AppName = "poe-dialog-trans";
     private const string RebuildCommand = "update-dialogue.cmd";
-    // The pause between two captures of the screen.
-    private const int PollMilliseconds = 250;
-    // The dialog counts as closed after this many captures in sequence without dialog text.
-    private const int MissesBeforeHide = 2;
     // The overlay goes to the right of the dialog when the free width there is at least this share of the dialog width.
     // If not, the overlay goes below the dialog.
     private const double MinSideWidthShare = 0.4;
@@ -29,7 +26,7 @@ internal static class Program
     // The overlay is at most this many times as high as the dialog. Longer text scrolls.
     private const int MaxHeightFactor = 2;
     // A text that scrolls, for example a proclamation, has a fixed place and size, as shares of the game window.
-    // In dark scenes the detected dialog area leaks into the dark background, so its width changes at each capture.
+    // In dark scenes the detected dialog area leaks into the dark background, so its width changes from capture to capture.
     // A place and a font size that follow that width jump. The bottom edge is above the skill bar. The window grows upward.
     private const double FixedWidthShare = 0.28;
     private const double FixedRightMarginShare = 0.02;
@@ -131,20 +128,19 @@ internal static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var overlay = new OverlayWindow
         {
-            AutoClose = config.AutoClose,
-            Scrollable = config.Scrollable,
             // Only a capture of the whole screen (--any-window) contains the overlay, and the app must not read it.
             HiddenFromCapture = anyWindow,
         };
-        using var stop = new CancellationTokenSource();
-        using var tray = new TrayIcon($"{AppName} {VersionText()}");
+        using var tray = new TrayIcon(TrayTitle(config.Hotkey));
+        using var capture = new ScreenCapture();
+        using var hotKey = new HotKey(overlay.Handle);
 
         Console.CancelKeyPress += (_, e) =>
         {
             e.Cancel = true;
-            stop.Cancel();
+            _ = app.Dispatcher.BeginInvoke(new Action(app.Shutdown));
         };
-        tray.ExitRequested += stop.Cancel;
+        tray.ExitRequested += app.Shutdown;
 
         LogWindow? log = null;
         tray.LogRequested += () =>
@@ -191,11 +187,27 @@ internal static class Program
                     }
                 }
 
+                // A new key applies immediately. If another program uses it, the old key stays.
+                if (!wanted.Hotkey.Equals(config.Hotkey, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (hotKey.Change(wanted.Hotkey))
+                    {
+                        tray.Title = TrayTitle(wanted.Hotkey);
+                        AppLog.Write($"Translation key: {wanted.Hotkey}");
+                    }
+                    else
+                    {
+                        string problem = $"The key {wanted.Hotkey} cannot be used, because another program uses it. "
+                            + $"The key stays {config.Hotkey}.";
+                        AppLog.Write(problem);
+                        MessageBox.Show(problem, AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+                        wanted = wanted with { Hotkey = config.Hotkey };
+                    }
+                }
+
                 config = wanted;
                 config.Save();
                 ApplyAutostart(config.Autostart);
-                overlay.AutoClose = config.AutoClose;
-                overlay.Scrollable = config.Scrollable;
                 overlay.HideAndClear();
                 AppLog.Write($"Settings saved to {AppConfig.FilePath}");
             }
@@ -203,6 +215,36 @@ internal static class Program
             {
                 settingsOpen = false;
             }
+        };
+
+        // One press of the hotkey is one screen read, as the rules of Grinding Gear Games require.
+        // A press while a translation still runs is ignored, so presses cannot pile up into more reads.
+        int busy = 0;
+        hotKey.Pressed += () =>
+        {
+            if (Interlocked.Exchange(ref busy, 1) == 1)
+            {
+                return;
+            }
+
+            // The hotkey and the settings dialog both run on the UI thread, so the table and the settings are read here.
+            DialogueTable current = table;
+            bool female = config.FemaleCharacter;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await TranslateOnceAsync(capture, reader, current, female, overlay, anyWindow);
+                }
+                catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
+                {
+                    AppLog.Write($"The translation failed: {e.Message}");
+                }
+                finally
+                {
+                    Volatile.Write(ref busy, 0);
+                }
+            });
         };
 
         AppLog.Write($"Settings: {AppConfig.FilePath}");
@@ -214,9 +256,20 @@ internal static class Program
             AppLog.Write(hint);
             tray.Notify("Dialogue table is out of date", hint);
         }
-        AppLog.Write(anyWindow
-            ? "Watching the primary screen. Exit from the tray icon."
-            : "Watching Path of Exile 2 while it is the active window. Exit from the tray icon.");
+
+        if (hotKey.Register(config.Hotkey))
+        {
+            AppLog.Write(anyWindow
+                ? $"Press {config.Hotkey} to translate the dialog on the primary screen. Exit from the tray icon."
+                : $"Press {config.Hotkey} in Path of Exile 2 to translate the dialog on the screen. Exit from the tray icon.");
+        }
+        else
+        {
+            string problem = $"The key {config.Hotkey} cannot be used, because another program uses it. "
+                + "Select a different translation key in the settings.";
+            AppLog.Write(problem);
+            tray.Notify("Translation key not available", problem);
+        }
 
         // The only network use of the app. It runs in the background, so a slow patch server does not delay the start.
         string builtFrom = table.Patch;
@@ -234,27 +287,8 @@ internal static class Program
             _ = app.Dispatcher.BeginInvoke(() => tray.Notify("Dialogue table is out of date", hint));
         });
 
-        Task watcher = Task.Run(async () =>
-        {
-            try
-            {
-                // The settings handler replaces the table and the settings on the UI thread while this task reads them.
-                await WatchAsync(
-                    reader,
-                    () => Volatile.Read(ref table),
-                    () => Volatile.Read(ref config).FemaleCharacter,
-                    overlay,
-                    anyWindow,
-                    stop.Token);
-            }
-            finally
-            {
-                _ = app.Dispatcher.BeginInvoke(new Action(app.Shutdown));
-            }
-        });
-
         app.Run();
-        watcher.GetAwaiter().GetResult();
+        overlay.HideAndClear();
         return 0;
     }
 
@@ -280,131 +314,75 @@ internal static class Program
             AppLog.Write($"{table.Target.ToUpperInvariant()} (female): {match.FemaleTranslation}");
         }
 
+        if (match is not null && match.Pages.Count > 1)
+        {
+            AppLog.Write($"(page {match.PageIndex + 1} of {match.Pages.Count} of the dialog)");
+        }
+
         return 0;
     }
 
-    /// <summary>Captures the screen until the caller cancels <paramref name="stop"/>, and shows or hides the overlay when the dialog text changes.</summary>
+    /// <summary>Translates the dialog on the screen after one press of the hotkey: one picture, one search, and the overlay.</summary>
+    /// <param name="capture">The screen capture. It takes exactly one picture.</param>
     /// <param name="reader">The text recognition.</param>
-    /// <param name="currentTable">Returns the table of the current language at the time of the call.</param>
-    /// <param name="femaleCharacter">Returns true when the current settings select the form for a female character.</param>
+    /// <param name="table">The table of the current language.</param>
+    /// <param name="female">True when the settings select the form for a female character.</param>
     /// <param name="overlay">The translation window. All calls to it go through its dispatcher.</param>
     /// <param name="anyWindow">True to capture the primary screen. False to capture the game window only while it is in front.</param>
-    /// <param name="stop">Ends the loop.</param>
-    private static async Task WatchAsync(
-        DialogReader reader,
-        Func<DialogueTable> currentTable,
-        Func<bool> femaleCharacter,
-        OverlayWindow overlay,
-        bool anyWindow,
-        CancellationToken stop)
+    private static async Task TranslateOnceAsync(
+        ScreenCapture capture, DialogReader reader, DialogueTable table, bool female, OverlayWindow overlay, bool anyWindow)
     {
-        using var capture = new ScreenCapture();
-        string? lastText = null;
-        string? lastTranslation = null;
-        // True from the first part match of a dialog until the dialog closes. A later full match of the same dialog must not move the window back.
-        bool fixedPlace = false;
-        int misses = 0;
-        Frame? lastFrame = null;
-        // The time of the last capture that showed the dialog, and the screen area of the dialog with its Continue button.
-        // The overlay needs both to tell a movement after the dialog closed from the click that closed it.
-        long lastSeenTick = 0;
-        Int32Rect dialogArea = default;
-
-        while (!stop.IsCancellationRequested)
+        AppLog.Write();
+        Frame? frame = anyWindow ? await capture.CapturePrimaryScreenAsync() : await capture.CaptureGameWindowAsync();
+        if (frame is null)
         {
-            Frame? frame = anyWindow ? await capture.CapturePrimaryScreenAsync() : await capture.CaptureGameWindowAsync();
-            long captureTick = Environment.TickCount64;
-            // Windows writes no new picture when the window did not change. The capture then returns the same Frame object, and the search is skipped.
-            bool unchanged = frame is not null && ReferenceEquals(frame, lastFrame);
-            lastFrame = frame;
-            string text = "";
-            DialogRegion region = default;
-            if (!unchanged && frame is not null && DialogDetector.Find(frame) is { } found)
-            {
-                region = found;
-                text = await reader.ReadAsync(frame, region);
-            }
+            AppLog.Write($"[{DateTime.Now:HH:mm:ss}] Path of Exile 2 is not the active window, so nothing was read.");
+            return;
+        }
 
-            if (unchanged)
-            {
-                // Nothing changed on the screen, so the dialog state and the miss count stay as they are.
-            }
-            else if (frame is not null && text.Length > 0)
-            {
-                misses = 0;
-                lastSeenTick = captureTick;
-                // The Continue button can be below the detected region, so the area reaches half a region height lower.
-                dialogArea = new Int32Rect(
-                    frame.OriginX + region.Left, frame.OriginY + region.Top, region.Width, region.Height + region.Height / 2);
-                // The same page stays on the screen for many captures. The table search and the overlay run one time for each page.
-                if (text != lastText)
-                {
-                    lastText = text;
-                    DialogueTable table = currentTable();
-                    bool female = femaleCharacter();
-                    DialogueMatch? match = table.Find(text);
-                    // A text that scrolls gives a new text at each capture, but the same page.
-                    // The log shows the page one time. The check compares the translation, not the ID, because all pages of a dialog share one ID.
-                    if (match is null || match.Translation != lastTranslation)
-                    {
-                        AppLog.Write();
-                        AppLog.Write($"[{DateTime.Now:HH:mm:ss}] EN: {text}");
-                        AppLog.Write(Describe(table, match, female));
-                        lastTranslation = match?.Translation ?? lastTranslation;
-                    }
+        (int fixedX, int fixedBottom, int fixedWidth, int fixedMaxHeight) = PlaceFixed(frame);
+        double fixedFont = frame.Height / FixedFontHeightDivisor;
+        if (DialogDetector.Find(frame) is not { } region)
+        {
+            AppLog.Write($"[{DateTime.Now:HH:mm:ss}] No dialog found.");
+            await overlay.Dispatcher.InvokeAsync(
+                () => overlay.ShowNotice("No dialog found.", fixedX, fixedBottom, fixedWidth, fixedFont));
+            return;
+        }
 
-                    if (match is null)
-                    {
-                        await overlay.Dispatcher.InvokeAsync(overlay.NoMatch);
-                    }
-                    else
-                    {
-                        if (match.Partial && !fixedPlace)
-                        {
-                            fixedPlace = true;
-                            // A page shown beside the dialog has another font size, so the window starts empty.
-                            // A scrolling text practically never fits the panel, so it matches as a part.
-                            await overlay.Dispatcher.InvokeAsync(overlay.HideAndClear);
-                        }
+        string text = await reader.ReadAsync(frame, region);
+        DialogueMatch? match = table.Find(text);
+        AppLog.Write($"[{DateTime.Now:HH:mm:ss}] EN: {text}");
+        AppLog.Write(Describe(table, match, female));
+        if (match is null)
+        {
+            await overlay.Dispatcher.InvokeAsync(
+                () => overlay.ShowNotice("No translation found for this dialog.", fixedX, fixedBottom, fixedWidth, fixedFont));
+            return;
+        }
 
-                        string translation = match.For(female);
-                        Int32Rect area = dialogArea;
-                        if (fixedPlace)
-                        {
-                            (int x, int bottom, int width, int maxHeight) = PlaceFixed(frame);
-                            double fontPixels = frame.Height / FixedFontHeightDivisor;
-                            await overlay.Dispatcher.InvokeAsync(
-                                () => overlay.ShowPage(translation, x, bottom, width, fontPixels, maxHeight, growUp: true, dialog: area));
-                        }
-                        else
-                        {
-                            (int x, int y, int width, int maxHeight) = Place(frame, region);
-                            double fontPixels = region.Width / FontWidthDivisor;
-                            await overlay.Dispatcher.InvokeAsync(
-                                () => overlay.ShowPage(translation, x, y, width, fontPixels, maxHeight, dialog: area));
-                        }
-                    }
-                }
-            }
-            else if (lastText is not null && ++misses >= MissesBeforeHide)
-            {
-                lastText = null;
-                lastTranslation = null;
-                fixedPlace = false;
-                long seen = lastSeenTick;
-                Int32Rect area = dialogArea;
-                await overlay.Dispatcher.InvokeAsync(() => overlay.DialogClosed(seen, area));
-                AppLog.Write($"[{DateTime.Now:HH:mm:ss}] (dialog closed)");
-            }
+        IReadOnlyList<string> pages = match.PagesFor(female);
+        // The female form can have fewer pages than the male form when its page count differs from the English one.
+        int current = Math.Min(match.PageIndex, pages.Count - 1);
+        if (pages.Count > 1)
+        {
+            AppLog.Write($"(page {current + 1} of {pages.Count} of the dialog)");
+        }
 
-            try
-            {
-                await Task.Delay(PollMilliseconds, stop);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
+        // The Continue button can be below the detected region, so the area reaches half a region height lower.
+        var area = new Int32Rect(frame.OriginX + region.Left, frame.OriginY + region.Top, region.Width, region.Height + region.Height / 2);
+        // A scrolling text practically never fits the panel, so it matches as a part. It goes to the fixed place.
+        if (match.Partial)
+        {
+            await overlay.Dispatcher.InvokeAsync(
+                () => overlay.ShowPages(pages, current, fixedX, fixedBottom, fixedWidth, fixedFont, fixedMaxHeight, growUp: true, area));
+        }
+        else
+        {
+            (int x, int y, int width, int maxHeight) = Place(frame, region);
+            double fontPixels = region.Width / FontWidthDivisor;
+            await overlay.Dispatcher.InvokeAsync(
+                () => overlay.ShowPages(pages, current, x, y, width, fontPixels, maxHeight, growUp: false, area));
         }
     }
 
@@ -470,5 +448,11 @@ internal static class Program
     {
         Version? version = typeof(Program).Assembly.GetName().Version;
         return version is null ? "" : $"{version.Major}.{version.Minor}";
+    }
+
+    // The tooltip of the tray icon. It tells the user which key translates.
+    private static string TrayTitle(string hotkey)
+    {
+        return $"{AppName} {VersionText()}: {hotkey} translates";
     }
 }

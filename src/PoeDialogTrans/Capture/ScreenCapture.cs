@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using PoeDialogTrans.Logging;
-using Windows.Graphics;
 using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
@@ -12,40 +11,33 @@ using WinRT;
 
 namespace PoeDialogTrans.Capture;
 
-/// <summary>Copies the picture of the game window, or of the primary screen, with Windows.Graphics.Capture.</summary>
+/// <summary>Takes one picture of the game window, or of the primary screen, with Windows.Graphics.Capture.</summary>
 /// <remarks>
 /// The class reads the screen only. It does not read the memory of the game and sends no input.
+/// Each call starts a capture session, takes its first picture, and stops the session, so nothing is captured between two calls.
+/// The rules of Grinding Gear Games allow one screen read for each manual key press.
 /// A GDI copy of the full screen takes 44 ms at 3840 by 2160 pixels and holds up the composition of the screen, so the game drops frames.
 /// Windows.Graphics.Capture does not hold it up.
 /// </remarks>
 public sealed class ScreenCapture : IDisposable
 {
     private const string GameTitlePrefix = "Path of Exile";
-    // One picture is in use while Windows writes the next one.
-    private const int PoolBuffers = 2;
-    // A capture waits at most 10 x 5 ms for a fresh picture. That is longer than one frame at 60 Hz (17 ms). A test chose the value.
-    private const int FreshFrameTries = 10;
-    private const int FreshFrameWaitMilliseconds = 5;
+    // A session takes one picture, so one buffer is enough.
+    private const int PoolBuffers = 1;
+    // A capture waits at most 100 x 10 ms, that is 1 s, for the first picture of its session.
+    // The limit only ends a wait that does not finish. The first picture normally arrives at once.
+    private const int FirstFrameTries = 100;
+    private const int FirstFrameWaitMilliseconds = 10;
 
     private IDirect3DDevice? device;
-    private GraphicsCaptureItem? item;
-    private Direct3D11CaptureFramePool? pool;
-    private GraphicsCaptureSession? session;
-    private SizeInt32 poolSize;
-    // The window or monitor of the running session. Zero when there is no session, or after the item closed.
-    private IntPtr target;
     private bool borderlessRequested;
 
     // All captures of the same size use one buffer.
     // Thus a capture overwrites the pixels of the frame from the capture before it.
     private byte[] buffer = [];
-    private Frame? last;
 
-    /// <summary>Captures the foreground window, when the title of that window starts with the name of the game.</summary>
-    /// <returns>
-    /// The frame, or null when a different window is in front or the capture failed.
-    /// The same frame object as the last call when the window did not change since then.
-    /// </returns>
+    /// <summary>Takes one picture of the foreground window, when the title of that window starts with the name of the game.</summary>
+    /// <returns>The frame, or null when a different window is in front or the capture failed.</returns>
     public async Task<Frame?> CaptureGameWindowAsync()
     {
         IntPtr window = GetForegroundWindow();
@@ -63,8 +55,8 @@ public sealed class ScreenCapture : IDisposable
         return await CaptureAsync(window, isMonitor: false, bounds.Left, bounds.Top);
     }
 
-    /// <summary>Captures the primary screen, also when the game is not in front.</summary>
-    /// <returns>The frame, or null when the capture failed. The same frame object as the last call when the screen did not change.</returns>
+    /// <summary>Takes one picture of the primary screen, also when the game is not in front.</summary>
+    /// <returns>The frame, or null when the capture failed.</returns>
     public async Task<Frame?> CapturePrimaryScreenAsync()
     {
         IntPtr monitor = MonitorFromPoint(default, MonitorDefaultToPrimary);
@@ -79,107 +71,79 @@ public sealed class ScreenCapture : IDisposable
 
     public void Dispose()
     {
-        StopSession();
         (device as IDisposable)?.Dispose();
         device = null;
     }
 
     private async Task<Frame?> CaptureAsync(IntPtr handle, bool isMonitor, int originX, int originY)
     {
-        if (handle != target || session is null)
+        Direct3D11CaptureFramePool? pool = null;
+        GraphicsCaptureSession? session = null;
+        try
         {
-            try
+            await RequestBorderlessAsync();
+            device ??= CreateDevice();
+            GraphicsCaptureItem item = CreateItem(handle, isMonitor);
+            pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, PoolBuffers, item.Size);
+            session = pool.CreateCaptureSession(item);
+            session.IsCursorCaptureEnabled = false;
+            session.IsBorderRequired = false;
+            session.StartCapture();
+
+            // Windows writes the first picture soon after the start, also for a window that does not change.
+            Direct3D11CaptureFrame? frame = pool.TryGetNextFrame();
+            for (int i = 0; frame is null && i < FirstFrameTries; i++)
             {
-                await StartAsync(handle, isMonitor);
+                await Task.Delay(FirstFrameWaitMilliseconds);
+                frame = pool.TryGetNextFrame();
             }
-            catch (Exception e) when (e is COMException or ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+
+            if (frame is null)
             {
-                AppLog.Write($"Screen capture could not start: {e.Message}");
-                StopSession();
+                AppLog.Write("Screen capture got no picture.");
                 return null;
             }
-        }
 
-        Direct3D11CaptureFramePool framePool = pool!;
-        // The pool holds the pictures from the time after the last capture. They are old, so the capture drops them
-        // and waits for the next one, which Windows writes as soon as a buffer is free again.
-        for (Direct3D11CaptureFrame? old = framePool.TryGetNextFrame(); old is not null; old = framePool.TryGetNextFrame())
-        {
-            old.Dispose();
-        }
-
-        Direct3D11CaptureFrame? fresh = framePool.TryGetNextFrame();
-        for (int i = 0; fresh is null && i < FreshFrameTries; i++)
-        {
-            await Task.Delay(FreshFrameWaitMilliseconds);
-            fresh = framePool.TryGetNextFrame();
-        }
-
-        // Windows writes no picture when the window did not change.
-        if (fresh is null)
-        {
-            return last;
-        }
-
-        using (fresh)
-        {
-            // A window that changed its size needs buffers of the new size. The picture in the old buffers is not complete.
-            if (fresh.ContentSize.Width != poolSize.Width || fresh.ContentSize.Height != poolSize.Height)
+            using (frame)
             {
-                poolSize = fresh.ContentSize;
-                framePool.Recreate(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, PoolBuffers, poolSize);
-                return last;
-            }
+                using SoftwareBitmap bitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface, BitmapAlphaMode.Ignore);
+                int length = bitmap.PixelWidth * bitmap.PixelHeight * 4;
+                if (buffer.Length != length)
+                {
+                    buffer = new byte[length];
+                }
 
-            using SoftwareBitmap bitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(fresh.Surface, BitmapAlphaMode.Ignore);
-            int length = bitmap.PixelWidth * bitmap.PixelHeight * 4;
-            if (buffer.Length != length)
-            {
-                buffer = new byte[length];
+                bitmap.CopyToBuffer(buffer.AsBuffer());
+                return new Frame(buffer, bitmap.PixelWidth, bitmap.PixelHeight, originX, originY);
             }
-
-            bitmap.CopyToBuffer(buffer.AsBuffer());
-            last = new Frame(buffer, bitmap.PixelWidth, bitmap.PixelHeight, originX, originY);
-            return last;
+        }
+        catch (Exception e) when (e is COMException or ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            AppLog.Write($"Screen capture failed: {e.Message}");
+            return null;
+        }
+        finally
+        {
+            // The session stops after the one picture, so nothing is captured until the next call.
+            session?.Dispose();
+            pool?.Dispose();
         }
     }
 
-    private async Task StartAsync(IntPtr handle, bool isMonitor)
+    private async Task RequestBorderlessAsync()
     {
-        StopSession();
-        if (!borderlessRequested)
+        if (borderlessRequested)
         {
-            borderlessRequested = true;
-            // Without this permission, Windows draws a yellow border around the captured window.
-            AppCapabilityAccessStatus access = await GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless);
-            if (access != AppCapabilityAccessStatus.Allowed)
-            {
-                AppLog.Write($"Capture without the yellow border is not allowed: {access}");
-            }
+            return;
         }
 
-        device ??= CreateDevice();
-        item = CreateItem(handle, isMonitor);
-        item.Closed += (_, _) => target = IntPtr.Zero;
-        poolSize = item.Size;
-        pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, PoolBuffers, poolSize);
-        session = pool.CreateCaptureSession(item);
-        session.IsCursorCaptureEnabled = false;
-        session.IsBorderRequired = false;
-        session.StartCapture();
-        target = handle;
-        last = null;
-    }
-
-    private void StopSession()
-    {
-        session?.Dispose();
-        pool?.Dispose();
-        session = null;
-        pool = null;
-        item = null;
-        target = IntPtr.Zero;
-        last = null;
+        borderlessRequested = true;
+        // Without this permission, Windows draws a yellow border around the captured window.
+        AppCapabilityAccessStatus access = await GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless);
+        if (access != AppCapabilityAccessStatus.Allowed)
+        {
+            AppLog.Write($"Capture without the yellow border is not allowed: {access}");
+        }
     }
 
     /// <summary>Makes the Direct3D device that the frame pool needs, from a hardware Direct3D 11 device.</summary>

@@ -38,6 +38,12 @@ public sealed class TrayIcon : IDisposable
 
     public event Action? ExitRequested;
 
+    /// <summary>The tooltip of the icon. The app shows the translation key in it.</summary>
+    public string Title
+    {
+        set => icon.Text = value;
+    }
+
     /// <summary>Shows a notification at the icon.</summary>
     /// <param name="title">The title of the notification.</param>
     /// <param name="text">The body of the notification.</param>

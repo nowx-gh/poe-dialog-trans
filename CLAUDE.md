@@ -1,15 +1,33 @@
 # poe-dialog-trans
 
-A Windows companion for Path of Exile 2. It watches the screen, and only when
-an NPC lore dialog is open it shows a small window beside the original dialog
+A Windows companion for Path of Exile 2. It reads the screen only when the
+user presses the translation key (F8 by default), one read per press. If an
+NPC lore dialog is open, it shows a small window beside the original dialog
 with the same text in the configured language. The window is styled like the
 game's own dialog boxes. The translation quality is the point of the project;
 everything else serves it.
 
 Current version: **1.1.0**, released. It translates from English into
-any other language the game ships.
+any other language the game ships. The key press (phase 02) is not released
+yet; it is under `## Unreleased` in `CHANGELOG.md`.
 
 ## Status
+
+Phase 02 is done: 02a and 02b. The reason: on 2026-12-07 the rules of Grinding
+Gear Games for third-party tools (https://www.pathofexile.com/developer/docs,
+section "API Policies and Third-Party Requirements") said that reading the
+screen "may only be performed once per manual key press". The app had captured
+the game window four times a second. The Phase 01 bullets below describe that
+timer-driven app. Parts of them (watching, dialog-close detection, `auto_close`,
+`scrollable`) no longer exist; see Overlay and Settings for the current rules.
+
+- **02a — done:** translation on a key press, one screen read per press. The
+  key is F8 by default, F1 to F9 in the settings, more in `config.yaml`. The
+  user saw it in the game: F8 translates, and changing the key in the settings
+  works. Not confirmed with the key press: the Proclamation at the fixed place and
+  the "No dialog found." notice.
+- **02b — done:** one press shows all pages of the dialog. The user saw it in
+  the game: F8 on page 2 also shows page 1.
 
 Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts not yet seen in the game.
 
@@ -74,10 +92,10 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
 
 ## Layout
 
-- `src/PoeDialogTrans/` — the app. `Capture/` grabs frames, `Detect/` finds the
+- `src/PoeDialogTrans/` — the app. `Capture/` takes one picture per key press, `Detect/` finds the
   dialog, `Ocr/` reads its text, `Match/` looks the text up in the dialogue
   table and checks the game's patch version, `Overlay/` is the translation
-  window, `Config/` reads and writes `config.yaml`, `Logging/` holds the log
+  window, `Input/` holds the translation key (`HotKey`), `Config/` reads and writes `config.yaml`, `Logging/` holds the log
   and its window, `Tray/` is the tray icon, `Settings/` is the settings dialog, `Program.cs` wires them
   together.
 - `tools/dialogue/` — Node script that builds the dialogue table.
@@ -107,8 +125,10 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
   (a point-of-interest sign). It must match `IronCountStory3Glyph` as a part,
   with the mark `part` in the log line. When the language has a different female form,
   the run prints it as a second line, `<CODE> (female): ...`.
-- Watch the game: `dotnet run --project src/PoeDialogTrans`
-  (add `-- --any-window` to watch the primary screen whatever is in front).
+- Run the tray app: `dotnet run --project src/PoeDialogTrans`, then press the
+  translation key (F8) in the game. Nothing is read until the key is pressed.
+  Add `-- --any-window` to read the primary screen at the press, whatever is
+  in front.
 
 ## Dialogue table
 
@@ -144,23 +164,30 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
 
 ## Overlay
 
+- One key press shows all pages of the dialog (`OverlayWindow.ShowPages`),
+  from `DialogueMatch.PagesFor(female)`. The pages before the matched page
+  are dimmed (opacity 0.55). If the dialog does not fit the largest height,
+  the window starts at the matched page, and the mouse wheel scrolls up to
+  the earlier pages. When the page counts of the two languages differ, the
+  dialog has one translated page.
 - Shown to the right of the dialog when there is room for at least 40% of
   the dialog's width, otherwise below it. This holds for dialogs that match
   as a whole page.
 - Fixed place for a partial match (`match.Partial`, scrolling texts such as a
   Proclamation). In dark scenes the detected dialog area leaks sideways into
-  the background, so its width changes at each capture, and the placement and
-  the font size (dialog width / 37) follow it. `PlaceFixed` therefore uses
-  shares of the game window: width 28%, right margin 2%, bottom edge at 85%
-  of the height (above the skill bar), largest height 35%. The font size is
-  the game window height / 66 (33 px at 2160 px height). The window grows
-  upward: `OverlayWindow.ShowPage(..., growUp: true)` keeps the bottom edge at
-  the given y.
-- The switch is sticky. A dialog goes to the fixed place at its first partial
-  match and stays there until it closes (`fixedPlace` in `Program.cs`). At
-  the switch the window is cleared once, because a page shown beside the
-  dialog has another font size. A short scrolling text that fits the panel
-  matches as a whole page and shows beside the dialog.
+  the background, so its width changes from press to press, and the placement
+  and the font size (dialog width / 37) would follow it. `PlaceFixed` therefore
+  uses shares of the game window: width 28%, right margin 2%, bottom edge at
+  85% of the height (above the skill bar), largest height 35%. The font size
+  is the game window height / 66 (33 px at 2160 px height). The window grows
+  upward: `OverlayWindow.ShowPages(..., growUp: true)` keeps the bottom edge at
+  the given y. A short scrolling text that fits the panel matches as a whole
+  page and shows beside the dialog.
+- Notices: `OverlayWindow.ShowNotice` shows "No dialog found." when the
+  detector finds no dialog, and "No translation found for this dialog." when
+  the table has no match. They go to the fixed place and hide after 2.5 s
+  (opacity 0.75; both values are chosen). When the game is not the active
+  window, the app writes a log line only and reads nothing.
 - Click-through, never activated, and hidden from the task bar. It is
   excluded from screen capture only with `--any-window`, because that mode
   captures the whole primary screen and would read the window. The capture
@@ -173,34 +200,46 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
 - Never commit Fontin. Its license (exljbris free font license) forbids
   redistribution without the permission of the author. A user can install it
   from https://www.exljbris.com/fontin.html, and the overlay then uses it.
-- With `scrollable` on, the pages of a dialog pile up in the window, the
-  newest at the bottom and the earlier ones dimmed. The pile is cleared
-  whenever the window is hidden.
-- Movement closes the window. While the window is visible, a 30 ms timer
+- Movement hides the window. While the window is visible, a 30 ms timer
   (`CheckInput`) polls `GetAsyncKeyState` for the left, right and middle
-  button and for W, A, S, D (fixed, no setting). No hook.
-- While the app still sees the dialog (window click-through): a movement key
-  or a press outside `dialogArea` hides the window at once. `dialogArea` is
-  the detected region plus half its height downward, in screen pixels
-  (`Program.cs`). The hidden page is kept in `dismissedPage` and does not
-  return until the dialog closes; another page shows normally. A press inside
-  the area (Continue) does not count.
-- When the dialog closes, `DialogClosed(lastSeenTick, area)` hides the window
-  at once if a movement key was down, or a press outside the area happened,
-  after `lastSeenTick` (the app notices the close only after two captures,
-  about 0.5 s). Otherwise the window lingers: it stops being click-through
-  so the mouse wheel can scroll it, and hides when a movement key is down or
-  a button is down outside the window. A held button counts, because
-  click-to-move holds it. With `auto_close` on, it hides at the close.
+  button and for W, A, S, D (fixed, no setting). No hook. Nothing is stored
+  except whether a button was down at the last poll.
+- The window is click-through, except while the mouse pointer is on it. Then
+  the mouse wheel scrolls it, and a click on it does not reach the game.
+- `CheckInput` hides the window when a movement key is down, or when a
+  mouse button goes from up to down outside the window and outside
+  `dialogArea`. `dialogArea` is the detected region plus half its height
+  downward, in screen pixels (`Program.cs`). A press inside the area
+  (Continue) does not count. A button that is already down when the window
+  opens is not a press.
+- There is no detection of a closed dialog and no lingering state. That
+  needed constant capturing. The window stays until a hide rule above, the
+  next key press, a notice, or a settings save (`HideAndClear`).
+- A press of the key while a translation still runs is ignored (`busy` in
+  `Program.cs`), so presses cannot pile up into more reads.
 
 ## Settings
 
 - `config.yaml` is a flat `key: value` file, parsed by hand (no YAML
   package). Keys: `language` (a code from the list above, default `de`),
   `character` (`male` or `female`, case-insensitive, default `male`; written
-  second, after `language`), `auto_close` (default `false`), `autostart`
-  (default `true`), `scrollable` (default `true`). Unknown keys and bad
-  values are ignored.
+  second, after `language`), `hotkey` (default `F8`, written third),
+  `autostart` (default `true`). Unknown keys and bad values are ignored. The
+  old keys `auto_close` and `scrollable` are removed; a file that has them
+  still loads, and they are ignored (they needed constant capturing).
+- `hotkey` is parsed by `HotKey.TryParse`: F1 to F24, a letter, or a digit,
+  optionally with `Ctrl+`, `Alt+`, `Shift+` in front (for example
+  `Ctrl+Shift+T`). A bad value falls back to F8. The settings dialog offers
+  F1 to F9 ("Translation key"), plus the key of the config file when it is
+  not one of them. The key is registered with `RegisterHotKey` (no hook) and
+  `MOD_NOREPEAT`, on the handle of the overlay window. While the app runs,
+  the game does not receive the key.
+- A changed key applies at Save, without a restart (`HotKey.Change`). If
+  another program uses the new key, the old key stays, and a message box and
+  a log line say so. If the key of the config file is taken at start, a tray
+  notification and a log line say to select a different translation key in
+  the settings. The tray tooltip shows the key ("`<app> <version>`: F8
+  translates").
 - The folder comes from the `USERPROFILE` environment variable. Point it at
   a scratch folder when running the app yourself, so tests do not touch the
   user's real profile.
@@ -213,7 +252,7 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
   the app only removes the value if one exists.
 - The tray icon is a WinForms `NotifyIcon` (hence `UseWindowsForms`); its
   picture is drawn at start-up, there is no icon file.
-- A changed language or character takes effect at once: the new table is
+- A changed language or character takes effect at Save: the new table is
   loaded when the settings are saved. If that table is missing, the old
   language is kept and a message says to run `update-dialogue.cmd`. The
   overlay and the log show the selected form.
@@ -255,12 +294,13 @@ ignores it).
   black on white. That removes the scene showing through the panel and the
   "Continue" button, which has a different colour.
 - The NPC name sits above the upper line and is not read yet.
-- Known issue, not fixed: after a Proclamation box closed, the log once showed
-  the recognised text "Treacherous Ground Secrets in the Dark" and "Secrets in
-  the Dark" with `(no match)` for about five seconds. The source on the screen
-  is not confirmed. The user doubts that it is the quest tracker. Movement
-  closes the window anyway. The user decided on 2026-12-06 not to change the
-  detector for it.
+- Old known issue, no longer relevant with the key press: with constant
+  reading, the log once showed the recognised text "Treacherous Ground Secrets
+  in the Dark" and "Secrets in the Dark" with `(no match)` for about five
+  seconds after a Proclamation box closed. The app now reads only at a press,
+  so no such series can occur. The source on the screen was never confirmed
+  (the user doubts that it is the quest tracker). The detector is unchanged
+  (user decision, 2026-12-06).
 
 ## Stack
 
@@ -268,22 +308,24 @@ ignores it).
 - Screen capture (`Windows.Graphics.Capture`), OCR (`Windows.Media.Ocr`) and
   the overlay window come from the platform; no third-party package is needed
   for them.
-- Capture (`Capture/ScreenCapture.cs`): its own hardware Direct3D 11 device and
-  a free-threaded frame pool with 2 buffers, on the capture item of the game
-  window (the primary monitor with `--any-window`). Each capture drops the
-  pooled pictures, waits at most 10 x 5 ms for a fresh one, and copies it to
-  memory. When the window did not change, Windows gives no picture and the
-  same `Frame` object comes back, so the watcher skips the search. The session
-  has the cursor and the yellow border off (`IsBorderRequired = false`, after
-  `GraphicsCaptureAccess.RequestAccessAsync(Borderless)`). The frame origin is
-  the DWM extended frame bounds. There is no GDI fallback.
-- The reason: a GDI `BitBlt` of the full screen, four times a second, took
-  44 ms at 3840x2160 (13.5 ms at 1920x1080, about 5 ms for a small strip). The
-  copy out of the graphics card waits for the composition of the screen, so the
-  game dropped frames (120 FPS steady without the tool). A capture now takes
-  about 42 ms of the tool's own time and holds up nothing. The invariant "read
-  the screen only" holds: the picture is the one that Windows composes for the
-  game window, as in OBS window capture.
+- Capture (`Capture/ScreenCapture.cs`): one picture per key press. Each call
+  makes a frame pool with 1 buffer and a capture session on the capture item
+  of the game window (the primary monitor with `--any-window`), starts the
+  session, takes the first picture (waits at most 100 x 10 ms, 1 s as an upper
+  bound; it normally arrives at once), copies it to memory, and stops the
+  session. Nothing is captured between presses. The Direct3D 11 device is
+  hardware and is created once, at the first press. The session has the cursor
+  and the yellow border off (`IsBorderRequired = false`, after
+  `GraphicsCaptureAccess.RequestAccessAsync(Borderless)`, asked once). The
+  frame origin is the DWM extended frame bounds. There is no GDI fallback.
+  Measured: the first press of a run takes about 0.8 s (device and the
+  borderless request), later presses about 35 ms.
+- Why Windows.Graphics.Capture and not GDI: a GDI `BitBlt` of the full
+  screen took 44 ms at 3840x2160 (13.5 ms at 1920x1080, about 5 ms for a small
+  strip). The copy out of the graphics card waits for the composition of the
+  screen, so the game dropped frames when the app captured four times a
+  second (120 FPS steady without the tool). The picture is the one that
+  Windows composes for the game window, as in OBS window capture.
 - Translation is a lookup, not machine translation: the recognised English
   text is fuzzy-matched against the game's own dialogue table and the
   official German text of the same row is shown.
@@ -299,9 +341,7 @@ ignores it).
   another translation scores within 0.05 of the best (`PartMarginMin`),
   because a wrong translation is worse than none. The match has
   `Partial = true`, the overlay shows the whole page, and the log line ends
-  with `, part`. The watcher logs only when the translation differs from the
-  last logged one (not the row ID, all pages of a dialog share one), and
-  forgets it when the dialog closes. Measured on the German table, 1000
+  with `, part`. Each press writes its own log lines. Measured on the German table, 1000
   random windows each: 45 characters with 4% errors matched 92.4%, no wrong
   translation; 0 of 1000 shuffled texts matched; 3 ms to 11 ms per search.
 - The dialogue table is **generated locally by each user** from their own
@@ -320,14 +360,25 @@ any of them needs the user's explicit decision.
 - **Never send input to the game.** No simulated keys, clicks or mouse moves.
 - **Never modify game files.** Reading game data to build the dialogue table
   is done offline by a separate tool, not by the running app.
-- **Input reading, decided by the user on 2026-12-06.** The overlay may read
+- **Input reading.** Decided by the user on 2026-12-06: the overlay may read
   the state of the mouse buttons and of W, A, S, D with `GetAsyncKeyState`
-  (polling, no hook, nothing stored beyond the presses of the last 10 s,
-  nothing sent) to close the translation on movement. Any other input reading
+  (polling, no hook, nothing stored, nothing sent) to hide the translation on
+  movement. Decided by the user on 2026-12-07: the app may read the
+  translation key through `RegisterHotKey` (no hook). Any other input reading
   needs a new decision.
-- **Do nothing unless a lore dialog is open.** No capture is stored, logged or
-  sent anywhere; screen content leaves the machine only as dialog text, and
-  only if the user enabled an online translation fallback.
+- **Read the screen only once per manual press of the translation key.**
+  Never on a timer, never continuously. The rule comes from the "API Policies
+  and Third-Party Requirements" section of
+  https://www.pathofexile.com/developer/docs (2026-12-07): "Reading from the
+  screen or clipboard may only be performed once per manual key press." One
+  press is one capture session with one picture, and a press while a
+  translation runs is ignored. The same page requires the user to know what
+  the app does with the data, and that macros start manually. The README
+  carries the notice "This product isn't affiliated with or endorsed by
+  Grinding Gear Games in any way."
+- **No capture is stored, logged or sent anywhere.** Screen content leaves the
+  machine only as dialog text, and only if the user enabled an online
+  translation fallback (none exists).
 - The overlay never takes focus and is click-through, so it cannot interfere
   with play.
 

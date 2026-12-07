@@ -2,6 +2,21 @@
 
 This file lists all notable changes to poe-dialog-trans, newest first.
 
+## Unreleased
+
+### Changed
+
+- Breaking: The program now translates only when you press the translation key, F8 by default. It no longer watches the screen. The rules of Grinding Gear Games allow one screen read for each manual key press. To translate a dialog, press the key while the dialog is open.
+- The settings **Close the translation together with the game dialog** and **Keep earlier pages of a dialog and allow scrolling back** are gone. Old `config.yaml` files that have these keys still work, and the program ignores the keys.
+- The translation window hides when you press W, A, S, or D, or press a mouse button outside the window and the game dialog. It does not know when the game dialog closes.
+
+### Added
+
+- One key press shows all pages of the dialog. The pages before the page on the screen are dimmed, and you can scroll up to them with the mouse wheel.
+- You can select the translation key, F1 to F9, in the settings. Another key, for example `Ctrl+Shift+T`, is possible with the key `hotkey` in `config.yaml`.
+- If another program already uses the translation key, the program tells you to select a different key.
+- A short notice shows when the program finds no dialog or no translation.
+
 ## v1.1.0 — 2026-12-06
 
 ### Changed

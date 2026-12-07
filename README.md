@@ -2,7 +2,8 @@
 
 ## BLUF
 
-poe-dialog-trans is a Windows tool that shows the official translation of a Path of Exile 2 lore dialog next to the English dialog.
+poe-dialog-trans is a Windows tool for Path of Exile 2.
+When you press a key, it shows the official translation of a lore dialog next to the English dialog.
 An AI assistant wrote most of the code, and the human project owner had the ideas, reviewed the changes, and tested them.
 To start, do the procedure in the section Installation.
 
@@ -20,7 +21,9 @@ Usually you start `poe-dialog-trans.exe` with no options.
 
 ## Description
 
-When an NPC lore dialog opens in the game, poe-dialog-trans shows a second window with the same text in your language.
+When you press the translation key in the game, poe-dialog-trans shows a second window.
+The window has the text of the NPC lore dialog in your language.
+The key is F8 by default.
 The window looks like the dialog boxes of the game.
 The text is not machine translation.
 It is the official translation of the game, which the program finds in the game data.
@@ -29,45 +32,51 @@ The game must run in English.
 The translation can be each other language of the game:
 French, German, Japanese, Korean, Portuguese, Russian, Spanish, Thai, or Traditional Chinese.
 
-To see a translation, talk to an NPC.
+To see a translation, talk to an NPC, and press the translation key while the dialog is open.
 The translation window opens to the right of the dialog.
 If there is not sufficient room on the right, the window opens below the dialog.
-By default, the window does these things:
+The window shows all pages of the dialog, also the pages before the page on the screen, which are dimmed.
+If the dialog does not fit in the window, the window starts at the page on the screen.
+Scroll up with the mouse wheel to read the earlier pages.
+The window has these behaviors:
 
-- It collects the pages of a dialog, with the newest page at the bottom.
-- It stays open after the game dialog closes, so you can read to the end.
-- It lets you scroll back with the mouse wheel after the game dialog closes, while the pointer is on the window.
-- It closes when your character moves: when you press W, A, S, or D, or click in the game outside the window.
+- It lets all clicks through to the game, except while the mouse pointer is on it. Then the mouse wheel scrolls it, and a click on it does not reach the game.
+- It hides when you press W, A, S, or D, or press a mouse button outside the window and outside the game dialog.
 - It stays open when you click on the game dialog itself, for example on Continue.
-- It lets all clicks through to the game while the game dialog is open.
+- It does not know when the game dialog closes. It stays open until one of the hide actions above, or until the next key press replaces it.
 - It shows in a screenshot or a recording of the whole screen. Alt+PrintScreen captures only the game window, so it does not show the window.
 
 The program has no main window.
 It shows an icon with the letter D in the system tray.
+The tooltip of the icon shows the translation key.
 Right-click the icon to open a menu with these items:
 
 - **Settings…** opens the settings. A double-click on the icon does the same.
-- **Log…** opens the log, which shows the English text, the translation, and the match score of each dialog page since the program started. The word `part` after the score marks a text that matched by its visible part.
+- **Log…** opens the log, which shows the English text, the translation, and the match score of each translation since the program started. The word `part` after the score marks a text that matched by its visible part.
 - **Exit** stops the program.
 
-The program does three steps:
+At each press of the translation key, the program does these steps:
 
-1. A few times each second, it takes a picture of the game window and looks for an open lore dialog.
+1. It takes one picture of the game window and looks for an open lore dialog.
 2. It reads the English text from the picture with the text recognition of Windows.
-3. It finds that text in the dialogue data of the game and shows the official translation of the same line.
+3. It finds that text in the dialogue data of the game and shows the official translation of the same dialog.
+
+The program takes no picture at other times.
+If the game is not the active window, the program reads nothing and writes a line to the log.
+If the program finds no dialog, the window shows the notice "No dialog found." for 2.5 seconds.
+If it finds the dialog but no translation, the window shows the notice "No translation found for this dialog." for 2.5 seconds.
 
 Some texts, for example a proclamation at a point of interest, scroll up while the narrator reads them.
 The program finds such a text by its visible part, and the window shows the whole translated text.
 The window then opens at a fixed place at the bottom right of the screen, above the skill bar, and grows upward.
-The place and the font size do not change until the dialog closes.
 A short scrolling text that is fully visible opens beside the dialog like a normal dialog.
-If the visible part fits two different texts almost equally well, no window opens.
+If the visible part fits two different texts almost equally well, no translation shows.
 
-The program reads the screen.
+The program reads the screen only after you press the translation key, one time for each press.
 It does not read the memory of the game, does not change game files, and sends no keys or clicks to the game.
-To notice that your character moves, it also reads if W, A, S, D, and the mouse buttons are down.
-It installs no keyboard hook or mouse hook.
-It stores only the time of the last movement key, and the time and position of mouse presses for up to 10 seconds.
+It registers the translation key with Windows, so the game does not get that key while the program runs.
+While the translation window is visible, the program also reads if W, A, S, D, and the mouse buttons are down, to hide the window.
+It installs no keyboard hook or mouse hook, and it does not keep a record of the presses.
 It does not store or send the content of your screen.
 The only network use is one request to the patch server of the game at start, to get the current game version.
 
@@ -139,13 +148,14 @@ To change the settings, right-click the tray icon, and then click **Settings…*
 | --- | --- | --- |
 | **Translate to** | German | The language of the translation. |
 | **Your character** | Male | Some languages address your character in a male or a female form. The window shows the form that you select. |
-| **Close the translation together with the game dialog** | off | When on, the window closes as soon as the game dialog closes. When off, it stays until your character moves. |
-| **Keep earlier pages of a dialog and allow scrolling back** | on | When off, the window shows only the current page. |
+| **Translation key** | F8 | The key that translates the dialog on the screen. The list offers F1 to F9. |
 | **Start automatically after login** | on | Windows starts the program after you log in. |
 
-A new language or a new character applies as soon as you click **Save**.
+A new language, a new character, or a new translation key applies as soon as you click **Save**.
 If the dialogue texts for that language are missing, the program keeps the old language.
 It then tells you to run `update-dialogue.cmd`.
+If another program already uses the new key, the program keeps the old key and shows a message.
+While the program runs, the game does not get the translation key.
 
 The program stores the settings in `%USERPROFILE%\poe-dialog-trans\config.yaml`.
 It creates the file at the first start.
@@ -153,14 +163,15 @@ You can also edit the file:
 
     language: de
     character: male
-    auto_close: false
-    scrollable: true
+    hotkey: F8
     autostart: true
 
 The value of `language` is one of the codes `fr`, `de`, `ja`, `ko`, `pt`, `ru`, `es`, `th`, and `zh-tw`.
 The value of `character` is `male` or `female`.
-The other three keys are `true` or `false`.
-The program ignores unknown keys and bad values.
+The value of `hotkey` is a key from F1 to F24, a letter, or a digit, optionally after `Ctrl+`, `Alt+`, or `Shift+`, for example `Ctrl+Shift+T`.
+The value of `autostart` is `true` or `false`.
+The program ignores unknown keys and bad values, so a bad `hotkey` stays F8.
+The keys `auto_close` and `scrollable` of earlier versions have no effect.
 The program reads the file only at start, so start the program again after you edit the file.
 
 When `autostart` is `true`, the program writes the path of the exe to the Windows registry.
@@ -172,7 +183,7 @@ When `autostart` is `false`, the program deletes that value.
 
 Each option is for a start from a terminal.
 
-- `--any-window`: Watch the primary screen, also when Path of Exile 2 is not the active window. By default, the program watches the game window only while it is the active window. With this option, the translation window is hidden from screen captures, so that the program does not read it.
+- `--any-window`: At a press of the translation key, read the primary screen, also when Path of Exile 2 is not the active window. By default, the program reads the game window only while it is the active window. With this option, the translation window is hidden from screen captures, so that the program does not read it.
 - `--image <file>`: Read one screenshot file and not the screen, write the English text and the translation to the terminal, and then stop. The program uses the default settings and does not read or write `config.yaml`.
 - `--language <code>`: Use this language for one run, and ignore the language in the settings.
 - `--table <file>`: Use this file as the dialogue table.
@@ -206,8 +217,32 @@ The program has these limits:
 - Text that is not in the dialogue data of the game shows no translation.
 - A scrolling text shows no translation while fewer than 40 characters of it are visible.
 - Some English lines have more than one translation, different for each person that the NPC speaks to. The window shows the first one. The setting **Your character** does not change that.
+- The program translates the dialog that is on the screen at the key press. It does not notice a new page or a closed dialog, so press the key again for a new dialog.
 - The movement keys are fixed to W, A, S, and D. They are not a setting.
 - The program does not include the font of the game. If your PC has the free font Fontin, the window uses it. You can download [Fontin](https://www.exljbris.com/fontin.html).
+
+## Rules of Grinding Gear Games
+
+The program follows the rules for third-party tools on the [developer page of Grinding Gear Games](https://www.pathofexile.com/developer/docs), section "API Policies and Third-Party Requirements".
+These rules apply to this program:
+
+- The rule "Reading from the screen or clipboard may only be performed once per manual key press."
+  The program reads the screen one time for each press of the translation key.
+  It starts a capture, takes one picture, and stops the capture.
+  It never reads on a timer and never continuously.
+  A press while a translation still runs does nothing.
+- The rule "You may only read this information as long as the user is aware of what you are doing with that data."
+  The program reads one picture of the game window.
+  It finds the dialog text in the picture, looks the text up in the local dialogue table, and shows the translation.
+  It does not store or send the picture.
+- The rule "Macros must be invoked manually by the user".
+  The program starts a translation only through a press of the translation key.
+  It does not start a translation through a timer, a file change, or reading the screen.
+- The program does not read the memory of the game, does not inject code into the game, and does not change game files.
+  It sends no input to the game.
+- The program reads the translation key, which it registers with Windows.
+  It also reads W, A, S, D, and the mouse buttons while the translation window is visible, to hide the window.
+  It installs no hook.
 
 ## How this tool is made
 
@@ -221,6 +256,7 @@ The project owner makes every commit and every release. The AI makes no commits.
 ## Disclaimer
 
 poe-dialog-trans is a fan-made tool.
-It has no affiliation with Grinding Gear Games, and Grinding Gear Games does not endorse it.
+<!-- ste-lint: disable-next-line contraction -->
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 Grinding Gear Games does not approve third-party tools.
 You use this tool at your own risk.

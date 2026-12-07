@@ -1,4 +1,5 @@
 using System.Text;
+using PoeDialogTrans.Input;
 
 namespace PoeDialogTrans.Config;
 
@@ -35,6 +36,9 @@ public sealed record AppConfig
         ("female", "Female"),
     ];
 
+    /// <summary>The keys that the settings dialog offers for <see cref="Hotkey"/>. The config file accepts other keys too.</summary>
+    public static readonly IReadOnlyList<string> HotkeyChoices = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9"];
+
     /// <summary>Key <c>language</c>: the code of the target language. The source language is always English.</summary>
     public string Language { get; init; } = "de";
 
@@ -47,11 +51,13 @@ public sealed record AppConfig
     /// <summary>True when the translation uses the form for a female character.</summary>
     public bool FemaleCharacter => Character == "female";
 
-    /// <summary>Key <c>auto_close</c>: when true, the translation closes together with the game dialog.</summary>
-    public bool AutoClose { get; init; }
-
-    /// <summary>Key <c>scrollable</c>: when true, the translation keeps the earlier pages of a dialog.</summary>
-    public bool Scrollable { get; init; } = true;
+    /// <summary>
+    /// Key <c>hotkey</c>: the key that translates the dialog on the screen, for example <c>F8</c> or <c>Ctrl+Shift+T</c>.
+    /// The app reads the screen only after a press of this key.
+    /// A valid value is F1 to F24, a letter, or a digit, optionally after <c>Ctrl+</c>, <c>Alt+</c>, or <c>Shift+</c>.
+    /// The default stays when the file has a bad value.
+    /// </summary>
+    public string Hotkey { get; init; } = "F8";
 
     /// <summary>Key <c>autostart</c>: when true, Windows starts the app after login.</summary>
     public bool Autostart { get; init; } = true;
@@ -110,11 +116,8 @@ public sealed record AppConfig
                 case "character" when Characters.Any(character => character.Code == value.ToLowerInvariant()):
                     config = config with { Character = value.ToLowerInvariant() };
                     break;
-                case "auto_close" when ParseBool(value) is { } autoClose:
-                    config = config with { AutoClose = autoClose };
-                    break;
-                case "scrollable" when ParseBool(value) is { } scrollable:
-                    config = config with { Scrollable = scrollable };
+                case "hotkey" when HotKey.TryParse(value, out _, out _):
+                    config = config with { Hotkey = value };
                     break;
                 case "autostart" when ParseBool(value) is { } autostart:
                     config = config with { Autostart = autostart };
@@ -125,15 +128,14 @@ public sealed record AppConfig
         return config;
     }
 
-    /// <summary>Writes all five keys to the config file, and creates the folder when it does not exist.</summary>
+    /// <summary>Writes all four keys to the config file, and creates the folder when it does not exist.</summary>
     public void Save()
     {
         Directory.CreateDirectory(Folder);
         var text = new StringBuilder();
         text.Append("language: ").AppendLine(Language);
         text.Append("character: ").AppendLine(Character);
-        text.Append("auto_close: ").AppendLine(AutoClose ? "true" : "false");
-        text.Append("scrollable: ").AppendLine(Scrollable ? "true" : "false");
+        text.Append("hotkey: ").AppendLine(Hotkey);
         text.Append("autostart: ").AppendLine(Autostart ? "true" : "false");
         File.WriteAllText(FilePath, text.ToString());
     }

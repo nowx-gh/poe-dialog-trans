@@ -10,12 +10,29 @@ namespace PoeDialogTrans.Match;
 /// <param name="FemaleTranslation">The same text in the form for a female character. It equals <paramref name="Translation"/> when the language has one form only.</param>
 /// <param name="Score">The similarity from 0 to 1. An exact match has 1.</param>
 /// <param name="Partial">True when the text matched a part of the page, for example a text that scrolls while the narrator reads it.</param>
-public sealed record DialogueMatch(string Id, string Translation, string FemaleTranslation, double Score, bool Partial = false)
+/// <param name="Pages">The translation of all pages of the dialog, in the form for a male character.</param>
+/// <param name="FemalePages">The same pages in the form for a female character.</param>
+/// <param name="PageIndex">The index of the matched page in <paramref name="Pages"/>. It is 0 when the page counts of the two languages differ and the dialog has one page.</param>
+public sealed record DialogueMatch(
+    string Id,
+    string Translation,
+    string FemaleTranslation,
+    double Score,
+    bool Partial,
+    IReadOnlyList<string> Pages,
+    IReadOnlyList<string> FemalePages,
+    int PageIndex)
 {
     /// <summary>Returns the translation in the form for a female or a male character.</summary>
     public string For(bool female)
     {
         return female ? FemaleTranslation : Translation;
+    }
+
+    /// <summary>Returns all pages of the dialog, in the form for a female or a male character.</summary>
+    public IReadOnlyList<string> PagesFor(bool female)
+    {
+        return female ? FemalePages : Pages;
     }
 }
 
@@ -44,9 +61,15 @@ public sealed class DialogueTable
     public const int CurrentFormat = 2;
 
     // Key is the normalized English text of the page. WordCount is the number of different words in Key.
-    private readonly record struct Page(string Id, string Key, string Translation, string FemaleTranslation, int WordCount);
+    // Entry is the index of its dialog in entries, and Index is the number of the page in that dialog.
+    private readonly record struct Page(
+        string Id, string Key, string Translation, string FemaleTranslation, int WordCount, int Entry, int Index);
+
+    // One dialog of the file: its translated pages in both forms, and its number of English pages.
+    private readonly record struct Entry(string[] Male, string[] Female, int SourceCount);
 
     private readonly List<Page> pages = [];
+    private readonly List<Entry> entries = [];
     // exact maps a key to the index of its page.
     // byWord maps a word to the indexes of all pages that contain the word.
     private readonly Dictionary<string, int> exact = new(StringComparer.Ordinal);
@@ -144,9 +167,11 @@ public sealed class DialogueTable
                 female = translated;
             }
 
+            int entryIndex = table.entries.Count;
+            table.entries.Add(new Entry(translated, female, source.Length));
             for (int i = 0; i < source.Length; i++)
             {
-                table.Add(id, source[i], PageOf(translated, i, source.Length), PageOf(female, i, source.Length));
+                table.Add(id, source[i], PageOf(translated, i, source.Length), PageOf(female, i, source.Length), entryIndex, i);
             }
         }
 
@@ -172,7 +197,7 @@ public sealed class DialogueTable
 
         if (exact.TryGetValue(key, out int index))
         {
-            return new DialogueMatch(pages[index].Id, pages[index].Translation, pages[index].FemaleTranslation, 1.0);
+            return MatchOf(index, 1.0, partial: false);
         }
 
         string[] words = [.. key.Split(' ').Distinct()];
@@ -190,7 +215,8 @@ public sealed class DialogueTable
             }
         }
 
-        DialogueMatch? best = null;
+        int best = -1;
+        double bestScore = 0;
         // The order is by the share of common words, which costs less than the edit distance.
         IEnumerable<int> candidates = shared
             .OrderByDescending(pair => (double)pair.Value / Math.Max(words.Length, pages[pair.Key].WordCount))
@@ -201,13 +227,14 @@ public sealed class DialogueTable
         {
             Page page = pages[candidate];
             double score = 1.0 - (double)Distance(key, page.Key) / Math.Max(key.Length, page.Key.Length);
-            if (score >= MinScore && (best is null || score > best.Score))
+            if (score >= MinScore && score > bestScore)
             {
-                best = new DialogueMatch(page.Id, page.Translation, page.FemaleTranslation, score);
+                best = candidate;
+                bestScore = score;
             }
         }
 
-        return best ?? FindPart(key, shared);
+        return best >= 0 ? MatchOf(best, bestScore, partial: false) : FindPart(key, shared);
     }
 
     /// <summary>Finds the page that contains the text as a part, for example a text that scrolls while the narrator reads it.</summary>
@@ -224,22 +251,49 @@ public sealed class DialogueTable
         var scored = shared
             .OrderByDescending(pair => pair.Value)
             .Take(PartCandidateCount)
-            .Select(pair => (Page: pages[pair.Key], Score: 1.0 - (double)Distance(key, pages[pair.Key].Key, partOfB: true) / key.Length))
+            .Select(pair => (Index: pair.Key, Score: 1.0 - (double)Distance(key, pages[pair.Key].Key, partOfB: true) / key.Length))
             .ToList();
         if (scored.Count == 0)
         {
             return null;
         }
 
-        (Page page, double score) = scored.MaxBy(candidate => candidate.Score);
+        (int index, double score) = scored.MaxBy(candidate => candidate.Score);
         if (score < MinPartScore)
         {
             return null;
         }
 
         // A part can occur in more than one page. A wrong translation is worse than none, so a close page with another translation gives no match.
-        bool ambiguous = scored.Any(other => other.Page.Translation != page.Translation && other.Score >= score - PartMarginMin);
-        return ambiguous ? null : new DialogueMatch(page.Id, page.Translation, page.FemaleTranslation, score, Partial: true);
+        string translation = pages[index].Translation;
+        bool ambiguous = scored.Any(other => pages[other.Index].Translation != translation && other.Score >= score - PartMarginMin);
+        return ambiguous ? null : MatchOf(index, score, partial: true);
+    }
+
+    /// <summary>Makes the result for a page, with the translation of all pages of its dialog.</summary>
+    private DialogueMatch MatchOf(int index, double score, bool partial)
+    {
+        Page page = pages[index];
+        Entry entry = entries[page.Entry];
+        string[] male = AllPages(entry.Male, entry.SourceCount);
+        // When the page counts differ, the dialog has one translated page, and that page is the matched one.
+        int pageIndex = male.Length == entry.SourceCount ? page.Index : 0;
+        return new DialogueMatch(
+            page.Id,
+            page.Translation,
+            page.FemaleTranslation,
+            score,
+            partial,
+            male,
+            AllPages(entry.Female, entry.SourceCount),
+            pageIndex);
+    }
+
+    /// <summary>Returns the translated pages of a dialog.</summary>
+    /// <remarks>When the page counts differ, the full translation is one page.</remarks>
+    private static string[] AllPages(string[] translated, int sourceCount)
+    {
+        return translated.Length == sourceCount ? translated : [string.Join(' ', translated)];
     }
 
     /// <summary>Returns the strings of a JSON array.</summary>
@@ -258,7 +312,7 @@ public sealed class DialogueTable
         return translated.Length == sourceCount ? translated[index] : string.Join(' ', translated);
     }
 
-    private void Add(string id, string source, string translation, string femaleTranslation)
+    private void Add(string id, string source, string translation, string femaleTranslation, int entry, int pageIndex)
     {
         string key = Normalize(source);
         // Some English pages have more than one translation. The first one in the file wins.
@@ -269,7 +323,7 @@ public sealed class DialogueTable
 
         string[] words = [.. key.Split(' ').Distinct()];
         int index = pages.Count;
-        pages.Add(new Page(id, key, translation, femaleTranslation, words.Length));
+        pages.Add(new Page(id, key, translation, femaleTranslation, words.Length, entry, pageIndex));
         exact[key] = index;
 
         foreach (string word in words)
