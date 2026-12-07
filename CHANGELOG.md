@@ -2,6 +2,12 @@
 
 This file lists all notable changes to poe-dialog-trans, newest first.
 
+## Unreleased
+
+### Changed
+
+- `update-dialogue.cmd` no longer needs an installed Node.js. If Node.js 22 or later is missing, it downloads a portable copy of about 30 MB from nodejs.org one time. It installs nothing in Windows.
+
 ## v1.2.0 — 2026-12-07
 
 ### Changed

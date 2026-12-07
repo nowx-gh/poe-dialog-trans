@@ -118,12 +118,17 @@ Phase 01 is done: all slices, 01a to 01j, are done. The bullets list the parts n
 
 ## Commands
 
-- Build the dialogue tables (once per game patch, needs Node):
+- Build the dialogue tables (once per game patch, needs Node.js 22 or later):
   `npm install --prefix tools/dialogue` then `node tools/dialogue/build.mjs`
   (all languages; pass codes such as `de fr` for a subset). With
   `--install` the tables are also copied to `%USERPROFILE%\poe-dialog-trans`.
   `update-dialogue.cmd` in the repo root does all of that in one step and is
-  what the user runs.
+  what the user runs. It uses an installed Node.js 22 or later. Otherwise it
+  uses a portable copy in `tools/dialogue/node`, which
+  `tools/dialogue/get-node.ps1` downloads once (about 30 MB, see Working
+  agreements).
+- `.gitattributes` sets `*.cmd text eol=crlf`: `cmd.exe` can miss jump labels
+  in a batch file with LF line endings, also in a ZIP download of the repo.
 - Build the single exe: `publish.cmd` → `dist\poe-dialog-trans.exe`
   (self-contained, about 190 MB, needs no .NET on the target machine).
 - If the user has the app running, the Debug exe is locked and a Debug build
@@ -427,7 +432,15 @@ any of them needs the user's explicit decision.
   binary, font or model). Prefer the platform and the standard library, and
   hand-roll small things. Accepted so far: `pathofexile-dat` (npm, pinned in
   `tools/dialogue/package.json`), used only by the table build, never by the
-  app.
+  app. Also accepted (user decision 2026-12-07): the portable Node.js that
+  `update-dialogue.cmd` downloads from nodejs.org when Node.js 22 or later is
+  missing, because Path of Exile players do not know Node.js. It is the newest
+  LTS release, checked against `SHASUMS256.txt`, unpacked into
+  `tools/dialogue/node` (ignored by git), and used only by the table build,
+  never by the app. `ooz-wasm`, a dependency of `pathofexile-dat`, is
+  GPL-3.0-or-later (checked 2026-12-07). The project must not redistribute it:
+  each user installs it through npm. This is why a bundled update tool was not
+  chosen.
 - **Never commit game assets.** No extracted art, fonts, audio or dialogue
   text from the game. The dialog look is rebuilt from scratch, and generated
   dialogue tables stay out of the repo (`.gitignore` covers their folder).

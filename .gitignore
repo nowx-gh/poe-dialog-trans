@@ -4,6 +4,9 @@ obj/
 .vs/
 *.user
 node_modules/
+tools/dialogue/node/
+tools/dialogue/node.unpack/
+tools/dialogue/node.zip
 .claude/
 samples/
 data/

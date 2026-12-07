@@ -87,10 +87,11 @@ You need these items:
 - Windows 11.
 - The English text recognition of Windows.
 - Path of Exile 2 in windowed mode or windowed fullscreen mode, with English as the game language.
-- [Node.js](https://nodejs.org), to download the dialogue texts.
 
 To build the program yourself, you also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
+If Node.js 22 or later is missing, `update-dialogue.cmd` downloads a portable copy of Node.js from nodejs.org one time.
+The download is about 30 MB, and it installs nothing in Windows.
 An English Windows has the English text recognition by default.
 If it is missing, add English under **Settings > Time & language > Language & region**.
 The translation window cannot show above a game in exclusive fullscreen mode.
@@ -116,10 +117,13 @@ To build the exe yourself, install the .NET 10 SDK and do these steps in place o
 
 `publish.cmd` writes the exe to `dist\poe-dialog-trans.exe`.
 
-`update-dialogue.cmd` installs the package `pathofexile-dat` with npm.
+`update-dialogue.cmd` uses an installed Node.js 22 or later, or else the portable copy in `tools\dialogue\node`.
+It installs the package `pathofexile-dat` with npm.
 Then it downloads the dialogue texts for all languages from the update servers of the game.
 It puts the texts in `%USERPROFILE%\poe-dialog-trans`.
 You can move the exe to a different folder.
+The first run of `update-dialogue.cmd` can take longer if it must download the portable Node.js.
+Later runs use the copy again.
 
 ## Update after a game patch
 
